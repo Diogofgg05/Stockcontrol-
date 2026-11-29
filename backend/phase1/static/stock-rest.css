@@ -101,3 +101,139 @@
   .sr-company-profile .sr-pill{display:none}
   .sr-detail-grid{padding:15px;gap:13px}
 }
+
+
+/* V10 Premium Workspace — shared visual tokens for the authenticated application.
+   Apple HIG-inspired hierarchy and motion; Meta StyleX-inspired token discipline.
+   Native CSS, no runtime dependency or external font request. */
+:root {
+  --sc-canvas:#f2f4f7; --sc-surface:#fff; --sc-subtle:#f6f7f9;
+  --sc-ink:#17212f; --sc-muted:#536273; --sc-border:#dfe4eb;
+  --sc-accent:#075dcc; --sc-accent-hover:#054aa6; --sc-accent-soft:#e8f1ff;
+  --sc-success:#16634c; --sc-warning:#855006; --sc-danger:#a32b3e;
+  --sc-radius:14px; --sc-control:10px; --sc-gap:12px;
+  --sc-shadow:0 1px 2px #17212f08,0 5px 16px #17212f05;
+  --sc-motion:180ms; --sc-ease:cubic-bezier(.2,.8,.2,1);
+  --line:var(--sc-border); --muted:var(--sc-muted); --blue:var(--sc-accent);
+  --stock-ui-primary:var(--sc-accent); --stock-ui-border:var(--sc-border);
+  --stock-ui-ink:var(--sc-ink);
+  font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--sc-ink); background:var(--sc-canvas);
+  font-synthesis:none;
+}
+body {font-size:14px}
+h1,h2,h3 {color:var(--sc-ink);letter-spacing:-.035em}
+p,.hint,.security-hint,.subtext,.sr-muted,.sr-result,.stock-ux-count,
+.stock-ux-mini-toolbar small,.stock-ux-pagination small,.sr-pagination small,
+footer,.metric small,.metric span,.sr-metric small,.sr-metric span,
+.list-row small,.sr-cell-info small,.sr-detail-grid small,.sr-note {color:var(--sc-muted)}
+.eyebrow {color:var(--sc-accent);font-size:11px;letter-spacing:.065em}
+.brand .logo,.sr-company-mark {background:var(--sc-accent);box-shadow:0 3px 9px #075dcc26}
+.blue {color:var(--sc-accent)}
+.brand small,.company-chip small,.side-footer small,.person small {color:var(--sc-muted)}
+.sidebar {width:224px;flex-basis:224px;padding:18px 11px 12px;background:var(--sc-surface)}
+.sidebar .brand {padding:0 8px 17px}
+.company-chip {margin:13px 2px 15px;padding:11px;background:var(--sc-subtle);border-color:var(--sc-border)}
+.company-chip strong {font-size:13px}
+#navigation {gap:3px}
+#navigation button {font-size:13px;height:40px;min-height:40px;padding:0 10px;color:var(--sc-muted);border-radius:var(--sc-control);transition:background-color var(--sc-motion) var(--sc-ease),color var(--sc-motion)}
+#navigation .nav-icon {color:inherit}
+#navigation button:hover,#navigation button.active {background:var(--sc-accent-soft);color:var(--sc-accent)}
+#navigation button.active {font-weight:750}
+.side-footer {font-size:12px;color:var(--sc-muted)}
+.topbar {height:60px;flex-basis:60px;padding:0 22px;background:#ffffffed;position:relative;z-index:2;backdrop-filter:saturate(140%) blur(12px);-webkit-backdrop-filter:saturate(140%) blur(12px)}
+.breadcrumb,.breadcrumb b,.person strong {font-size:13px;color:var(--sc-ink)}
+.session-pill {color:var(--sc-success);background:#e8f5ee;font-size:11px}
+#main {padding:22px clamp(16px,2.1vw,36px);background:var(--sc-canvas);scrollbar-color:#b9c3cf transparent}
+#content {max-width:1600px;margin:0 auto}
+.page-heading,.sr-page .page-heading {margin-bottom:18px;gap:12px}
+.page-heading h1 {font-size:clamp(25px,2.25vw,32px);font-weight:750;line-height:1.16;margin:5px 0}
+.page-heading p {font-size:13px}
+.page-actions {flex-wrap:wrap}
+.grid-metrics,.sr-metrics {gap:var(--sc-gap);margin-bottom:var(--sc-gap)}
+.metric,.sr-metric,.panel {background:var(--sc-surface);border:1px solid var(--sc-border);border-radius:var(--sc-radius);box-shadow:var(--sc-shadow)}
+.metric,.sr-metric {min-height:100px;padding:15px 17px;gap:5px}
+.metric strong,.sr-metric strong {font-size:30px;font-weight:720;letter-spacing:-.05em;color:var(--sc-ink);font-variant-numeric:tabular-nums}
+.metric small,.sr-metric small {font-size:12px}
+.metric span,.sr-metric span {font-size:11px}
+.panel {margin-bottom:var(--sc-gap)}
+.panel-title,.sr-panel .panel-title {padding:16px 18px}
+.panel-title h2 {font-size:16px;font-weight:700}
+.panel-title p {font-size:12px}
+.section-grid {gap:var(--sc-gap)}
+table,.sr-table {font-variant-numeric:tabular-nums}
+th,.sr-table th {background:var(--sc-subtle);color:var(--sc-muted);font-size:11px;letter-spacing:.04em}
+td,.sr-table td {font-size:12px;color:var(--sc-ink)}
+th,td,.sr-table th,.sr-table td {padding:12px 14px;border-bottom-color:#e9edf2}
+td strong,.sr-cell-info strong,.stock-ux-material strong {color:var(--sc-ink);font-size:13px}
+tbody tr:hover,.sr-table tbody tr:hover {background:#f5f8fc}
+.stock-ux-thumb {width:46px;min-width:46px;height:46px;border-radius:10px;background:var(--sc-subtle);border-color:var(--sc-border)}
+.stock-ux-filter-bar,.stock-ux-mini-toolbar,.sr-toolbar,.sr-audit-filters {background:var(--sc-surface);border-top-color:var(--sc-border);padding:11px 15px}
+.primary,.secondary,.subtle,.quick-link {
+  min-height:38px;border-radius:var(--sc-control);font-size:12px;font-weight:650;
+  transition:background-color var(--sc-motion) var(--sc-ease),border-color var(--sc-motion),box-shadow var(--sc-motion);
+}
+.primary {background:var(--sc-accent);border-color:var(--sc-accent);color:#fff}
+.primary:hover {background:var(--sc-accent-hover);border-color:var(--sc-accent-hover)}
+.secondary,.subtle {background:var(--sc-surface);color:var(--sc-ink);border-color:var(--sc-border)}
+.secondary:hover,.subtle:hover,.quick-link:hover {background:var(--sc-accent-soft);color:var(--sc-accent)}
+.quick-link {background:var(--sc-subtle);color:var(--sc-accent);min-height:48px}
+button:disabled {opacity:.55;cursor:not-allowed}
+.form-grid label,.edit-form label,.sr-field {font-size:13px;color:var(--sc-ink);font-weight:620}
+.form-grid input,.edit-form input,.edit-form select,.inventory-select,.role-picker,.status-picker,
+.stock-ux-filters input,.stock-ux-select,.stock-ux-mini-toolbar input,.sr-search,.sr-input,.sr-select {
+  background:var(--sc-surface);border-color:var(--sc-border);color:var(--sc-ink);
+  border-radius:var(--sc-control);font-size:13px;
+}
+.stock-ux-filters input,.stock-ux-select,.sr-search,.sr-table-filter {min-height:38px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible {
+  outline:2px solid var(--sc-accent)!important;outline-offset:3px;
+}
+.stock-ux-state,.state,.sr-pill,.pill {font-size:11px;font-weight:650;border-radius:7px}
+.stock-ux-state,.state {color:var(--sc-success);background:#e8f5ee}
+.stock-ux-state.low {color:var(--sc-warning);background:#fff3df}
+.stock-ux-state.zero,.state.off,.sr-pill.negative {color:var(--sc-danger);background:#ffedf0}
+.sr-pill,.pill {color:var(--sc-accent);background:var(--sc-accent-soft)}
+.stock-ux-dialog,.sr-dialog {
+  border:1px solid var(--sc-border);border-radius:20px;
+  background:var(--sc-surface);color:var(--sc-ink);box-shadow:0 24px 80px #17212f36;
+}
+.stock-ux-dialog[open],.sr-dialog[open] {animation:sc-dialog-enter 200ms var(--sc-ease) both}
+.stock-ux-dialog::backdrop,.sr-dialog::backdrop {background:#17212f66;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.stock-ux-modal-header h2,.sr-dialog-header h2 {color:var(--sc-ink);font-size:21px}
+.sr-dialog-header p,.stock-ux-dialog>.panel .panel-title p {font-size:13px}
+.stock-ux-dialog .primary,.sr-dialog .primary {min-height:42px}
+.stock-ux-photo-preview {background:var(--sc-subtle)}
+.toast {border-radius:12px;background:#243244;font-size:13px}
+.toast.error {background:#982d40}
+.login-panel .brand {margin-bottom:clamp(35px,8vh,80px)}
+.login-panel h1 {font-size:clamp(32px,4vw,48px)}
+.login-panel .full {min-height:46px}
+.login-aside {background:radial-gradient(ellipse at 70% 22%,#5a91dc 0%,transparent 42%),linear-gradient(145deg,#123b70,#101c31 80%)}
+.login-aside h2 {color:#fff;letter-spacing:-.04em}
+.login-aside p,.login-aside .eyebrow {color:#d1e4ff}
+@keyframes sc-dialog-enter {from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
+@media(max-width:1100px) and (min-width:761px) {.sidebar{width:205px;flex-basis:205px}}
+@media(max-width:760px) {
+  .sidebar {width:235px;flex-basis:235px;transition:transform 220ms var(--sc-ease);visibility:hidden}
+  .sidebar.open {visibility:visible}
+  .topbar {padding:0 12px}
+  .breadcrumb,.breadcrumb b {font-size:12px}
+  #main {padding:16px 12px}
+  #navigation button,.mobile-menu {min-height:44px}
+  .mobile-menu {width:44px;color:var(--sc-accent)}
+  .metric,.sr-metric {padding:12px;min-height:94px}
+  .metric strong,.sr-metric strong {font-size:25px}
+  .panel-title,.sr-panel .panel-title {padding:14px}
+  .page-heading h1 {font-size:25px}
+  .stock-ux-dialog,.sr-dialog {border-radius:16px;max-height:88dvh}
+  .form-grid input,.edit-form input,.edit-form select,.sr-input,.sr-select,.stock-ux-select,.stock-ux-filters input,.sr-search {font-size:16px}
+}
+@media(prefers-reduced-motion:reduce) {
+  .sidebar,#navigation button,.primary,.secondary,.subtle,.quick-link,.toast {transition:none!important}
+  .stock-ux-dialog[open],.sr-dialog[open] {animation:none!important}
+}
+@media(forced-colors:active) {
+  #navigation button.active {outline:2px solid Highlight;outline-offset:-2px}
+  .primary,.secondary,.subtle,.metric,.sr-metric,.panel {border:1px solid ButtonText}
+}
