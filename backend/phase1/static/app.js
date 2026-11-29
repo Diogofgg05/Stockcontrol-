@@ -71,7 +71,8 @@
       if(key==='users'&&!usersAccess() || key==='audit'&&!auditAccess())continue;
       const b=el('button',page===key?'active':'');
       b.type='button';b.dataset.page=key;
-      const glyph=el('span','nav-icon',icon);
+      if(page===key)b.setAttribute('aria-current','page');
+      const glyph=el('span','nav-icon',icon);glyph.setAttribute('aria-hidden','true');
       b.append(glyph,el('span','',text));
       b.addEventListener('click',()=>{page=key;menuOpen=false;by('workspace').querySelector('.sidebar').classList.remove('open');nav();void render()});
       root.append(b);
