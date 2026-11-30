@@ -186,14 +186,13 @@
     if(!panel)return;
     const wrap=panel.querySelector('.table-scroll');
     if(!wrap)return;
-    const [materials,balances,warehouses]=await Promise.all([
-      h.call('/materials'),h.call('/balances'),h.call('/warehouses')
-    ]);
+    const {materials,balances,warehouses}=root.stockInventorySnapshot||{};
+    if(!materials||!balances||!warehouses)return;
     if(!root.isConnected)return;
     const tbody=wrap.querySelector('tbody'),thead=wrap.querySelector('thead tr');
     if(!tbody||!thead)return;
-    const allRows=[...tbody.rows];
-    const data=materials.map((m,i)=>({m,tr:allRows[i]})).filter(x=>x.tr);
+    const allRows=new Map([...tbody.rows].map(tr=>[tr.dataset.materialId,tr]));
+    const data=materials.map(m=>({m,tr:allRows.get(m.id)})).filter(x=>x.tr);
     const opts=(label,values)=>{
       const select=document.createElement('select');select.className='stock-ux-select';
       select.setAttribute('aria-label',label);
@@ -221,7 +220,7 @@
       const name=tr.querySelector('td:first-child');
       if(name){const content=tag('div','stock-ux-material');
         content.append(makePhoto(m,h));const label=tag('div');
-        label.append(...Array.from(name.childNodes));content.append(label);name.append(content)}
+        const detail=button('',()=>openDetail(m),'sc-material-link');detail.append(...Array.from(name.childNodes));label.append(detail);content.append(label);name.append(content)}
       const stock=tag('td','stock-ux-qty');
       tr.insertBefore(stock,tr.children[3]||null);
       if(h.canManage()){
@@ -234,17 +233,62 @@
       const rows=balances.filter(b=>b.material_id===m.id&&(!where.value||b.warehouse_id===where.value));
       return rows.reduce((total,b)=>total+Number(b.available),0);
     };
+    const fmt=n=>new Intl.NumberFormat('pt-PT',{maximumFractionDigits:3}).format(n);
+    const money=n=>new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(Number(n));
+    const normalize=v=>String(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT');
+    function stockBadge(m){const qty=stockOf(m);return tag('span','stock-ux-state'+(qty<=0?' zero':Number(m.minimum)>0&&qty<=Number(m.minimum)?' low':' good'),qty<=0?'Sem stock':Number(m.minimum)>0&&qty<=Number(m.minimum)?'Stock baixo':'Disponível')}
+    function openDetail(m){
+      const body=tag('div','sc-material-detail');
+      const hero=tag('div','sc-detail-hero');hero.append(makePhoto(m,h));
+      const info=tag('div');info.append(tag('small','subtext',m.sku+' · '+m.category),tag('h3','',m.name),stockBadge(m));hero.append(info);body.append(hero);
+      const tiles=tag('div','sc-detail-metrics');
+      const rows=balances.filter(b=>b.material_id===m.id&&(!where.value||b.warehouse_id===where.value));
+      for(const [label,value] of [['Físico',fmt(rows.reduce((a,b)=>a+Number(b.on_hand),0))+' '+m.unit],['Reservado',fmt(rows.reduce((a,b)=>a+Number(b.reserved),0))+' '+m.unit],['Disponível',fmt(stockOf(m))+' '+m.unit],['Mínimo',fmt(m.minimum)+' '+m.unit],['Custo unitário',money(m.unit_cost)]]){
+        const t=tag('div','sc-detail-tile');t.append(tag('small','',label),tag('strong','',value));tiles.append(t);
+      }
+      body.append(tiles,tag('p','hint',where.value?'Saldos do armazém selecionado.':'Saldos da consulta atual, em todos os armazéns.'));
+      body.append(tag('h3','','Localizações'));
+      const locations=tag('div','sc-detail-locations');
+      for(const b of rows){const line=tag('div','list-row');line.append(tag('strong','',warehouses.find(w=>w.id===b.warehouse_id)?.name||'Armazém'),tag('span','',fmt(b.available)+' '+m.unit+' disponíveis'));locations.append(line)}
+      if(!rows.length)locations.append(tag('p','empty','Sem saldos registados nesta consulta.'));
+      body.append(locations);
+      const actions=tag('div','sc-detail-actions');
+      const row=allRows.get(m.id);
+      const qr=row?.querySelector('.actions-inline button');
+      if(qr)actions.append(button('Transferir QR',()=>qr.click(),'secondary'));
+      if(h.canManage())actions.append(button(m.has_photo?'Editar fotografia':'Adicionar fotografia',()=>photoEditor(m,h),'primary'));
+      body.append(actions);
+      const d=modal('Detalhe do material',body);d.classList.add('sc-material-drawer');
+    }
+    const toolbar=tag('div','sc-inventory-tools'),views=tag('div','sc-view-switch');
+    views.setAttribute('role','group');views.setAttribute('aria-label','Vista do inventário');
+    let view='table';
+    const tableBtn=button('Tabela',()=>setView('table'),'secondary'),cardsBtn=button('Cartões',()=>setView('cards'),'secondary');
+    views.append(tableBtn,cardsBtn);
+    const clear=button('Limpar filtros',()=>{search.value='';cat.value='';where.value='';status.value='';order.value='sku';refresh(true)},'subtle');
+    toolbar.append(views,clear);bar.after(toolbar);
+    const gallery=tag('div','sc-material-gallery');gallery.hidden=true;wrap.after(gallery);
+    const emptyResult=tag('p','empty sc-inventory-empty','Nenhum material corresponde aos filtros.');emptyResult.hidden=true;gallery.after(emptyResult);
+    function setView(next){view=next;refresh()}
+    function card(m){
+      const item=tag('article','sc-material-card');
+      const pic=button('',()=>openDetail(m),'sc-card-image');pic.setAttribute('aria-label','Ver detalhes de '+m.name);pic.append(makePhoto(m,h));
+      const body=tag('div','sc-card-body');body.append(tag('small','subtext',m.sku+' · '+m.category),button(m.name,()=>openDetail(m),'sc-material-link'),stockBadge(m));
+      const values=tag('div','sc-card-values');
+      for(const [label,value] of [['Disponível',fmt(stockOf(m))+' '+m.unit],['Custo unitário',money(m.unit_cost)]]){const v=tag('div');v.append(tag('small','',label),tag('strong','',value));values.append(v)}
+      body.append(values);item.append(pic,body);return item;
+    }
     let page=0;const pageSize=15;
     const nav=tag('div','stock-ux-pagination');
     const previous=button('Anterior',()=>{if(page>0){page--;refresh()}},'secondary');
     const next=button('Seguinte',()=>{page++;refresh()},'secondary');
-    const current=tag('small','','');nav.append(previous,current,next);wrap.after(nav);
+    const current=tag('small','','');nav.append(previous,current,next);emptyResult.after(nav);
     function refresh(resetPage=false){
       if(resetPage)page=0;
-      const q=search.value.trim().toLocaleLowerCase('pt-PT');
+      const q=normalize(search.value.trim());
       let selected=data.filter(({m})=>{
         const qty=stockOf(m);
-        if(q&&!(m.name+' '+m.sku+' '+m.category).toLocaleLowerCase('pt-PT').includes(q))return false;
+        if(q&&!normalize(m.name+' '+m.sku+' '+m.category).includes(q))return false;
         if(cat.value&&m.category!==cat.value)return false;
         if(status.value==='low'&&!(Number(m.minimum)>0&&qty<=Number(m.minimum)))return false;
         if(status.value==='zero'&&qty>0)return false;
@@ -267,6 +311,9 @@
           new Intl.NumberFormat('pt-PT',{maximumFractionDigits:3}).format(qty)+' '+m.unit);
         node.append(state);
       });
+      wrap.hidden=view!=='table'||!visible.length;gallery.hidden=view!=='cards'||!visible.length;emptyResult.hidden=!!visible.length;
+      tableBtn.setAttribute('aria-pressed',String(view==='table'));cardsBtn.setAttribute('aria-pressed',String(view==='cards'));
+      gallery.replaceChildren(...(view==='cards'?visible.map(({m})=>card(m)):[]));
       previous.disabled=page===0;next.disabled=page>=totalPages-1;
       current.textContent='Página '+(page+1)+' de '+totalPages;
       badge.textContent=selected.length+' de '+materials.length+' materiais · até 500 por consulta';
@@ -285,7 +332,7 @@
         if(name==='inventory'){
           try{await enhanceInventory(root,h)}catch(e){h.notify('Filtros visuais indisponíveis: '+e.message,true)}
         }
-        addGenericFilter(root,root.querySelector('.stock-ux-filter-bar')?.nextElementSibling);
+        addGenericFilter(root,root.querySelector('.sc-material-gallery')?.previousElementSibling);
       };
     }
     return enhanced;
