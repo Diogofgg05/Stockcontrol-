@@ -2,7 +2,10 @@
 (() => {
   // Security: the bearer token lives only in JS memory; never localStorage.
   let token=null, currentUser=null, currentCompany=null, page='dashboard', menuOpen=false;
-  let toastTimer;
+  let toastTimer, renderSequence=0, dashboardBusy=false;
+  const navGroups={dashboard:'Workspace',inventory:'Operações',stockMovements:'Operações',reservations:'Operações',purchases:'Operações',suppliers:'Operações',counts:'Operações',scanner:'Operações',users:'Administração',warehouses:'Administração',audit:'Administração',company:'Administração'};
+  const iconPaths={dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',inventory:'M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 5 9-5 M12 12v9',stockMovements:'M4 7h15l-4-4 M20 17H5l4 4',reservations:'M5 4h14v16H5z M8 9h8 M8 13h8',purchases:'M3 4h2l3 12h11l2-8H6 M9 21h.1 M18 21h.1',suppliers:'M3 6h12v11H3z M15 10h4l3 4v3h-7 M7 20h.1 M18 20h.1',counts:'M8 5h12 M8 12h12 M8 19h12 M3 5h.1 M3 12h.1 M3 19h.1',scanner:'M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6 M7 12h10',users:'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M18 5a4 4 0 0 1 0 7 M20 21v-2a4 4 0 0 0-3-4',warehouses:'M3 21V8l9-5 9 5v13 M7 21V11h10v10 M7 15h10 M7 18h10',audit:'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18 M12 7v5l3 2',company:'M3 21h18 M5 21V5h14v16 M9 9h1 M14 9h1 M9 13h1 M14 13h1 M10 21v-4h4v4'};
+  function navIcon(key){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.classList.add('sc-nav-svg');const p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',iconPaths[key]||iconPaths.dashboard);svg.append(p);return svg;}
   const el=(tag,cls,text)=>{
     const node=document.createElement(tag);
     if(cls)node.className=cls;
@@ -53,7 +56,9 @@
     by('login-screen').classList.remove('hidden');
     by('workspace').classList.add('hidden');
     by('login-form').reset();
-    token=null;currentUser=null;currentCompany=null;
+    token=null;currentUser=null;currentCompany=null;renderSequence++;dashboardBusy=false;
+    document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+    by('content').replaceChildren();setMenu(false);
   }
   function showApp(){
     by('login-screen').classList.add('hidden');
@@ -65,19 +70,43 @@
     nav();
     void render();
   }
+  const permitted=key=>!(key==='users'&&!usersAccess() || key==='audit'&&!auditAccess());
+  function setMenu(open){menuOpen=open;by('workspace').querySelector('.sidebar').classList.toggle('open',open);by('menu-toggle').setAttribute('aria-expanded',String(open));}
+  function go(key){if(!token||!permitted(key)||!navLinks.some(x=>x[0]===key))return;
+    if(document.querySelector('dialog[open]:not(.sc-command)'))return;
+    page=key;setMenu(false);nav();void render();}
   function nav(){
-    const root=by('navigation');root.replaceChildren();
-    for(const [key,icon,text] of navLinks){
-      if(key==='users'&&!usersAccess() || key==='audit'&&!auditAccess())continue;
+    const root=by('navigation');root.replaceChildren();let group='';
+    for(const [key,,text] of navLinks){
+      if(!permitted(key))continue;
+      if(navGroups[key]!==group){group=navGroups[key];const label=el('div','sc-nav-group',group);label.setAttribute('aria-hidden','true');root.append(label);}
       const b=el('button',page===key?'active':'');
-      b.type='button';b.dataset.page=key;
+      b.type='button';b.dataset.page=key;b.title=text;
       if(page===key)b.setAttribute('aria-current','page');
-      const glyph=el('span','nav-icon',icon);glyph.setAttribute('aria-hidden','true');
-      b.append(glyph,el('span','',text));
-      b.addEventListener('click',()=>{page=key;menuOpen=false;by('workspace').querySelector('.sidebar').classList.remove('open');nav();void render()});
-      root.append(b);
+      b.append(navIcon(key),el('span','sc-nav-label',text));
+      b.addEventListener('click',()=>go(key));root.append(b);
     }
   }
+  function command(){
+    if(!token||document.querySelector('dialog[open]'))return;
+    const d=el('dialog','sc-command');d.setAttribute('aria-label','Navegação rápida');
+    const header=el('div','sc-command-head');header.append(el('strong','','Navegação rápida'));
+    const close=button('Fechar',()=>d.close(),'subtle');header.append(close);
+    const input=el('input','sc-command-input');input.type='search';input.placeholder='Pesquisar páginas…';input.setAttribute('aria-label','Pesquisar páginas');
+    const results=el('div','sc-command-results');results.setAttribute('aria-live','polite');
+    const footer=el('p','sc-command-foot','Enter para abrir o primeiro resultado · Esc para fechar');
+    d.append(header,input,results,footer);
+    function populate(){const q=input.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+      results.replaceChildren();
+      navLinks.filter(([key,,label])=>permitted(key)&&(label+' '+navGroups[key]).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(q)).forEach(([key,,label])=>{
+        const item=button('',()=>{d.close();go(key)},'sc-command-item');item.append(navIcon(key),el('span','',label),el('small','',navGroups[key]));results.append(item);
+      });
+      if(!results.children.length)results.append(el('p','empty','Nenhuma página encontrada.'));
+    }
+    input.addEventListener('input',populate);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();results.querySelector('button')?.click()}});
+    d.addEventListener('close',()=>d.remove(),{once:true});document.body.append(d);populate();d.showModal();input.focus();
+  }
+  function toggleCompact(){const w=by('workspace');const active=w.classList.toggle('sc-compact');by('density-toggle').setAttribute('aria-pressed',String(active));}
   function heading(kicker,title,description,action=null){
     const h=el('div','page-heading'),copy=el('div');
     copy.append(el('span','eyebrow',kicker),el('h1','',title),el('p','',description));
@@ -143,15 +172,17 @@
       usersAccess()?call('/users'):Promise.resolve([]),call('/stock/summary','GET',null,'v2')
     ]);
     const metrics=el('div','grid-metrics');
-    metrics.append(metric('Armazéns',wh.length,'Localizações registadas'),
-      metric('Armazéns ativos',wh.filter(w=>w.active).length,'Prontos a operar'),
-      metric('Colaboradores',users.length,usersAccess()?'Contas na empresa':'Acesso restrito'),
-      metric('Atividade recente',events.length,'Últimos registos disponíveis'),
-      metric('Materiais no catálogo',inventory.materials,'Referências reais'),
-      metric('Materiais com stock baixo',inventory.low_stock_materials,'Stock disponível face ao mínimo'),
-      metric('Reservas ativas',inventory.active_reservations,'Alocadas à produção'),
-      metric('Saldos por armazém',inventory.locations_with_stock,'Pontos com movimentos'));
-    root.append(heading('CENTRO DE GESTÃO','Visão geral','Administração da empresa e operações de controlo.'),metrics);
+    const mainMetrics=[['inventory','Materiais no catálogo',inventory.materials,'Referências registadas'],['inventory','Materiais com stock baixo',inventory.low_stock_materials,'Stock disponível face ao mínimo'],['reservations','Reservas ativas',inventory.active_reservations,'Alocadas à produção'],['warehouses','Armazéns ativos',wh.filter(w=>w.active).length,'de '+wh.length+' localizações']];
+    for(const [key,label,value,foot] of mainMetrics){const tile=metric(label,value,foot);tile.classList.add('sc-kpi');if(label.includes('stock baixo')&&value>0)tile.classList.add('sc-attention');tile.prepend(navIcon(key));metrics.append(tile);}
+    const hero=el('section','sc-overview-hero'),copy=el('div','sc-hero-copy');
+    copy.append(el('span','sc-hero-label','CENTRO DE OPERAÇÕES'),el('h1','','Visão geral'),el('p','','Acompanha o inventário e a operação da tua empresa.'));
+    const brief=el('div','sc-hero-brief');
+    brief.append(el('span','','Saldos registados'),el('strong','',inventory.locations_with_stock),el('small','','Pares de material e armazém'));
+    hero.append(copy,brief);root.append(hero,metrics);
+    const status=el('div','sc-data-strip');
+    status.append(el('span','','Dados do servidor'),el('span','','Atualizado às '+new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})));
+    if(usersAccess())status.append(el('span','',users.length+' contas na empresa'));
+    root.append(status);
     const sections=el('div','section-grid');
     const p=panel('Armazéns','Estado atual das localizações');
     const list=el('div','list');
@@ -178,7 +209,7 @@
     if(usersAccess())entries.unshift(['users','♙','Equipa e acessos']);
     if(auditAccess())entries.push(['audit','◷','Consultar auditoria']);
     entries.forEach(([key,glyph,label])=>{
-      const b=button(glyph+'  '+label,()=>{page=key;nav();void render()},'quick-link');
+      const b=button('',()=>go(key),'quick-link');b.append(navIcon(key),el('span','',label));
       quick.append(b);
     });
     shortcuts.append(quick);lower.append(shortcuts);
@@ -297,12 +328,15 @@
   });
   const pages={dashboard,...adminPages,...operationalPages};
   async function render(){
-    const container=by('content');
-    window.StockControlUXReset?.();
-    container.replaceChildren();
-    by('breadcrumb-page').textContent=navLinks.find(x=>x[0]===page)?.[2]||'Visão geral';
-    try{await (pages[page]||dashboard)(container)}
-    catch(err){container.replaceChildren(el('div','panel empty',err.message));notify(err.message,true)}
+    if(!token)return;
+    const seq=++renderSequence, target=page, parent=by('content');
+    dashboardBusy=true;window.StockControlUXReset?.();
+    const container=el('div','sc-page-content');parent.replaceChildren(container);parent.setAttribute('aria-busy','true');
+    const pending=el('div','sc-loading');pending.setAttribute('role','status');pending.append(el('span','','A carregar…'),el('div','sc-skeleton'),el('div','sc-skeleton'));container.append(pending);
+    by('breadcrumb-page').textContent=navLinks.find(x=>x[0]===target)?.[2]||'Visão geral';
+    try{await (pages[target]||dashboard)(container)}
+    catch(err){if(seq===renderSequence&&token){container.replaceChildren(el('div','panel empty',err.message));notify(err.message,true)}}
+    finally{pending.remove();if(seq===renderSequence){parent.removeAttribute('aria-busy');dashboardBusy=false;}}
   }
   by('login-form').addEventListener('submit',async event=>{
     event.preventDefault();
@@ -320,7 +354,11 @@
     try{await call('/auth/logout','POST',{})}catch{}finally{showLogin();notify('Sessão terminada.')}
   });
   by('menu-toggle').addEventListener('click',()=>{
-    menuOpen=!menuOpen;
-    by('workspace').querySelector('.sidebar').classList.toggle('open',menuOpen);
+    setMenu(!menuOpen);
   });
+  by('command-trigger').addEventListener('click',command);
+  by('density-toggle').addEventListener('click',toggleCompact);
+  document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'&&token&&!document.querySelector('dialog[open]')){event.preventDefault();command();}else if(event.key==='Escape'&&menuOpen)setMenu(false);});
+  // Refresh only the dashboard when returning to the tab, never interrupt editing.
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&token&&page==='dashboard'&&!dashboardBusy&&!document.querySelector('dialog[open]')&&!by('content').contains(document.activeElement))void render();});
 })();
