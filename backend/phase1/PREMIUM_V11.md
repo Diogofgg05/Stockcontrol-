@@ -24,3 +24,11 @@ JavaScript syntax parsed in a JavaScript engine. Browser and API regression suit
 
 ## Still open
 React migration, Storybook, global material search, inventory drawers/grid view, true server pagination and aggregates, cross-browser and WCAG audit, light/dark theme, landing page, actual before/after screenshot comparison, and features requiring new backend support. Existing API/security deployment limitations remain. No automatic refresh of editing screens or insecure optimistic writes.
+
+## V11.1 — Visual inventory
+- Table and responsive card gallery share search (accent-insensitive), category, warehouse, stock status, sort and pagination. Table remains the default. Clear filters and explicit no-match state.
+- Read-only detail drawer shows the selected material, SKU, category, available/physical/reserved amounts, minimum, unit cost, warehouse balances, QR download and authorized private photo management.
+- Real photos are still fetched with an in-memory bearer token. Category illustrations remain fallbacks.
+- Inventory snapshot reused instead of requesting the same three collections twice; rows linked by material ID rather than response order.
+- Browser assertions and screenshot targets added for gallery, detail drawer and filtering. V11 baseline four GitHub Actions workflows were successful at 65311f3; V11.1 must be tested separately.
+- No new NPM packages; no server changes. Existing collection limits remain; balances and filters refer to returned data, not a complete server-side inventory search. No production readiness or visual score claimed.
