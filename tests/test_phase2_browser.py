@@ -116,6 +116,25 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.get_by_role("button",name="Guardar fotografia").click()
             page.get_by_role("button",name="Editar foto").wait_for(timeout=10000)
             page.screenshot(path=str(CAPTURES/"inventory-desktop.png"))
+            # V11.1: same material, shared filters and private detail actions.
+            page.get_by_role("button", name="Cartões", exact=True).click()
+            assert page.locator(".sc-material-card").count() == 1
+            page.screenshot(path=str(CAPTURES/"inventory-cards-desktop.png"))
+            page.get_by_role("button", name="Ver detalhes de Cabo industrial 4 pinos").click()
+            drawer = page.get_by_role("dialog", name="Detalhe do material")
+            drawer.wait_for()
+            assert drawer.get_by_text("Cabo industrial 4 pinos", exact=True).count() == 1
+            assert drawer.get_by_role("button", name="Editar fotografia").count() == 1
+            page.screenshot(path=str(CAPTURES/"inventory-drawer-desktop.png"))
+            page.keyboard.press("Escape")
+            drawer.wait_for(state="hidden")
+            page.get_by_role("searchbox", name="Pesquisar inventário").fill("referencia-inexistente")
+            page.get_by_text("Nenhum material corresponde aos filtros.").wait_for()
+            page.get_by_role("button", name="Limpar filtros").click()
+            assert page.locator(".sc-material-card").count() == 1
+            page.get_by_role("button", name="Tabela", exact=True).click()
+            assert page.locator(".stock-ux-material").first.is_visible()
+
             page.get_by_role("button",name="Adicionar material").click()
             second=page.locator('dialog.stock-ux-dialog .edit-form')
             second.locator('[name="sku"]').fill("CON-002")
