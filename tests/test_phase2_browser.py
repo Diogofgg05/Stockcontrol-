@@ -68,6 +68,23 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.on("pageerror",lambda e: errors.append(str(e)))
             login(page,origin)
             page.screenshot(path=str(CAPTURES/"dashboard-desktop.png"))
+            # V11: keyboard palette, density and truthful dashboard.
+            assert page.locator('[data-page="dashboard"]').get_attribute("aria-current") == "page"
+            assert page.locator(".sc-kpi").count() == 4
+            page.locator("#density-toggle").click()
+            assert page.locator("#workspace").evaluate("(el) => el.classList.contains('sc-compact')")
+            page.locator("#density-toggle").click()
+            page.keyboard.press("Control+k")
+            page.get_by_role("dialog", name="Navegação rápida").wait_for()
+            page.get_by_role("searchbox", name="Pesquisar páginas").fill("inventario")
+            assert page.locator(".sc-command-item").count() == 1
+            page.screenshot(path=str(CAPTURES/"command-palette-desktop.png"))
+            page.keyboard.press("Enter")
+            page.get_by_role("heading", name="Inventário real").wait_for()
+            assert page.locator('[data-page="inventory"]').get_attribute("aria-current") == "page"
+            page.locator('[data-page="dashboard"]').click()
+            page.locator(".grid-metrics .metric").first.wait_for()
+
             page.locator('[data-page="inventory"]').click()
             page.wait_for_timeout(1000)
             assert page.get_by_role("heading",name="Inventário real").count()==1, (
