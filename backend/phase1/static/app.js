@@ -175,7 +175,20 @@
       metric('Materiais com stock baixo',inventory.low_stock_materials,'Stock disponível face ao mínimo'),
       metric('Reservas ativas',inventory.active_reservations,'Alocadas à produção'),
       metric('Saldos por armazém',inventory.locations_with_stock,'Pontos com movimentos'));
-    root.append(heading('CENTRO DE GESTÃO','Visão geral','Administração da empresa e operações de controlo.'),metrics);
+    const overview=el('div','sc-overview'),hero=el('section','sc-overview-hero');
+    hero.append(el('span','eyebrow','WORKSPACE INDUSTRIAL'),el('h2','','A tua operação, num só lugar.'),
+      el('p','','Consulta materiais, gere movimentos e acompanha as confirmações da tua equipa.'));
+    const openInventory=button('Explorar inventário',()=>{page='inventory';nav();void render()},'quick-link');
+    openInventory.prepend(navIcon('inventory'));hero.append(openInventory);
+    const health=el('section','sc-overview-health');
+    const total=Number(inventory.materials)||0,low=Number(inventory.low_stock_materials)||0;
+    const healthy=Math.max(0,total-low),ratio=total?Math.round(100*healthy/total):0;
+    const track=el('div','sc-ratio'),progress=el('progress');progress.max=100;progress.value=ratio;
+    progress.setAttribute('aria-label','Percentagem de referências sem alerta de stock baixo');track.append(progress);
+    health.append(el('span','eyebrow','INDICADOR DE STOCK'),el('h2','','Referências sem alerta de mínimo'),
+      el('strong','',total?ratio+'%':'—'),track,el('p','hint',total?healthy+' de '+total+' referências · '+low+' com stock baixo':'Adiciona materiais para acompanhar este indicador.'));
+    overview.append(hero,health);
+    root.append(heading('CENTRO DE GESTÃO','Visão geral','Administração da empresa e operações de controlo.'),overview,metrics);
     const sections=el('div','section-grid');
     const p=panel('Armazéns','Estado atual das localizações');
     const list=el('div','list');
