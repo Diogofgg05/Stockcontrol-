@@ -133,7 +133,7 @@ function metrics(root,items){
   root.append(grid);
 }
 function renderTable(container,{columns,records,searchFields=[],filterField=null,filterOptions=null,
-                             pageSize=12,empty='Não existem registos.'}){
+                             pageSize=12,empty='Não existem registos.',cardRenderer=null}){
   const toolbar=node('div','sr-toolbar');
   const input=node('input','sr-search');input.type='search';
   input.placeholder='Pesquisar…';input.setAttribute('aria-label','Pesquisar na tabela');
@@ -144,13 +144,18 @@ function renderTable(container,{columns,records,searchFields=[],filterField=null
     filter.classList.add('sr-table-filter');filter.required=false;toolbar.append(filter);
   }
   const info=node('span','sr-result');
-  toolbar.append(info);container.append(toolbar);
+  toolbar.append(info);
+  let cardMode=false;const cards=node('div','sc-record-grid');cards.hidden=true;
+  if(cardRenderer){const toggle=node('div','sc-view-toggle');const tableButton=btn('Lista',()=>setMode(false),'secondary'),cardButton=btn('Cartões',()=>setMode(true),'secondary');
+    const setMode=value=>{cardMode=value;scroll.hidden=value;cards.hidden=!value;tableButton.setAttribute('aria-pressed',String(!value));cardButton.setAttribute('aria-pressed',String(value));draw()};
+    tableButton.setAttribute('aria-pressed','true');cardButton.setAttribute('aria-pressed','false');toggle.append(tableButton,cardButton);toolbar.append(toggle);}
+  container.append(toolbar);
   const scroll=node('div','table-scroll sr-table-scroll');
   const table=node('table','sr-table');
   const th=node('tr');
   columns.forEach(c=>th.append(node('th','',c.label)));
   const thead=node('thead');thead.append(th);
-  const tbody=node('tbody');table.append(thead,tbody);scroll.append(table);container.append(scroll);
+  const tbody=node('tbody');table.append(thead,tbody);scroll.append(table);container.append(scroll,cards);
   const nav=node('div','sr-pagination'),previous=btn('Anterior',()=>{index=Math.max(index-1,0);draw()},'secondary');
   const status=node('small'),next=btn('Seguinte',()=>{index++;draw()},'secondary');
   nav.append(previous,status,next);container.append(nav);
@@ -168,8 +173,9 @@ function renderTable(container,{columns,records,searchFields=[],filterField=null
     const total=Math.max(1,Math.ceil(filtered.length/pageSize));
     index=Math.min(index,total-1);
     const visible=filtered.slice(index*pageSize,(index+1)*pageSize);
-    tbody.replaceChildren();
-    for(const record of visible){
+    tbody.replaceChildren();cards.replaceChildren();
+    if(cardMode&&cardRenderer){for(const record of visible)cards.append(cardRenderer(record));if(!visible.length)cards.append(node('p','empty',empty));}
+    for(const record of cardMode?[]:visible){
       const tr=node('tr');
       for(const col of columns){
         const cell=node('td');
@@ -180,7 +186,7 @@ function renderTable(container,{columns,records,searchFields=[],filterField=null
       }
       tbody.append(tr);
     }
-    if(!visible.length){const tr=node('tr'),td=node('td','sr-empty',empty);td.colSpan=columns.length;tr.append(td);tbody.append(tr)}
+    if(!cardMode&&!visible.length){const tr=node('tr'),td=node('td','sr-empty',empty);td.colSpan=columns.length;tr.append(td);tbody.append(tr)}
     info.textContent=filtered.length+' de '+records.length+' registos';
     status.textContent='Página '+(index+1)+' de '+total;
     previous.disabled=index===0;next.disabled=index>=total-1;
@@ -513,11 +519,7 @@ window.StockAdminPages=function(h){
     metrics(root,[['Utilizadores',users.length,'Registados'],['Ativos',users.filter(u=>u.active).length,'Com acesso permitido'],
       ['Administradores',users.filter(u=>u.role==='Administrador'&&u.active).length,'Pelo menos um obrigatório']]);
     const p=panel(root,'Gestão de equipa','Alterações de funções e estados ficam registadas na auditoria.');
-    renderTable(p,{records:users.map(x=>({...x,status:x.active?'Ativo':'Inativo'})),columns:[
-      {label:'Colaborador',render:u=>cellGroup(u.name,u.email)},
-      {label:'Perfil',render:u=>pill(u.role)},
-      {label:'Estado',render:u=>pill(u.status,!u.active)},
-      {label:'Ações',render:u=>{
+    const userActions=u=>{
         if(!canAdmin())return node('small','sr-muted','Apenas leitura');
         return actions(btn('Editar',()=>formDialog({title:'Editar utilizador',
           description:'O último administrador ativo não pode ser desativado.',
@@ -525,15 +527,22 @@ window.StockAdminPages=function(h){
             {label:'Perfil',name:'role',value:u.role,options:['Administrador','Gestor','Operador','Auditor'].map(x=>({value:x,label:x}))},
             {label:'Estado',name:'active',value:String(u.active),options:[
               {value:'true',label:'Ativo'},{value:'false',label:'Inativo'}]}],
-          submit:'Guardar utilizador',
-          onSave:v=>call('/users/'+encodeURIComponent(u.id),'PATCH',{name:v.name,role:v.role,active:v.active==='true'}),
-          notify,render
+          submit:'Guardar utilizador',onSave:v=>call('/users/'+encodeURIComponent(u.id),'PATCH',{name:v.name,role:v.role,active:v.active==='true'}),notify,render
         })),btn('Redefinir senha',()=>formDialog({title:'Redefinir palavra-passe',
           description:'Todas as sessões atuais deste utilizador serão revogadas.',
           fields:[{label:'Nova palavra-passe',name:'password',type:'password',autoComplete:'new-password'}],
-          submit:'Redefinir',onSave:v=>call('/users/'+encodeURIComponent(u.id)+'/reset-password','POST',v),
-          notify,render})));
-      }}
+          submit:'Redefinir',onSave:v=>call('/users/'+encodeURIComponent(u.id)+'/reset-password','POST',v),notify,render})));
+    };
+    const userCard=u=>{
+      const card=node('article','sc-record-card'),head=node('div','sc-record-head'),avatar=node('span','sc-team-avatar '+({Administrador:'purple',Gestor:'blue',Operador:'green',Auditor:'slate'}[u.role]||'slate'),u.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase());
+      head.append(avatar,cellGroup(u.name,u.email));card.append(head);
+      const tags=node('div','sc-record-tags');tags.append(pill(u.role),pill(u.status,!u.active));card.append(tags,userActions(u));return card;
+    };
+    renderTable(p,{cardRenderer:userCard,records:users.map(x=>({...x,status:x.active?'Ativo':'Inativo'})),columns:[
+      {label:'Colaborador',render:u=>cellGroup(u.name,u.email)},
+      {label:'Perfil',render:u=>pill(u.role)},
+      {label:'Estado',render:u=>pill(u.status,!u.active)},
+      {label:'Ações',render:userActions}
     ],searchFields:['name','email','role','status'],filterField:'status',
       filterOptions:[{value:'Ativo',label:'Ativos'},{value:'Inativo',label:'Inativos'}],
       empty:'Não existem utilizadores para apresentar.'});
