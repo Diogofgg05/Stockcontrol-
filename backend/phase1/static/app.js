@@ -23,6 +23,27 @@
     ['audit','◷','Auditoria'],
     ['company','⚙','Empresa']
   ];
+  const iconPaths={
+    dashboard:['M3 3h7v7H3z','M14 3h7v7h-7z','M3 14h7v7H3z','M14 14h7v7h-7z'],
+    inventory:['M21 8 12 3 3 8v8l9 5 9-5z','m3 8 9 5 9-5','M12 13v8','m7.5 5.5 9 5'],
+    stockMovements:['M3 7h17','m16 3 4 4-4 4','M21 17H4','m8 13-4 4 4 4'],
+    reservations:['M5 4h14v16l-7-4-7 4z'],purchases:['M3 3h2l3 12h10l3-9H6','M9 20h.01','M18 20h.01'],
+    suppliers:['M3 5h12v13H3z','M15 10h4l3 4v4h-7','M7 20h.01','M18 20h.01'],
+    counts:['M8 4H5v17h14V4h-3','M9 3h6v4H9z','m8 13 2 2 5-5','M8 18h8'],
+    scanner:['M3 3h6v6H3z','M15 3h6v6h-6z','M3 15h6v6H3z','M15 15h3v3h3v3h-6z'],
+    users:['M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2','M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8','M17 4a4 4 0 0 1 0 7','M20 21v-2a4 4 0 0 0-3-4'],
+    warehouses:['M3 21V8l9-5 9 5v13z','M7 21V11h10v10','M7 15h10','M7 18h10'],
+    audit:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'],
+    company:['M4 21V3h12v18','M16 9h4v12','M2 21h20','M8 7h4','M8 11h4','M8 15h4']
+  };
+  function navIcon(key){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','19');svg.setAttribute('height','19');
+    svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');
+    svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+    for(const d of iconPaths[key]||[]){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p)}
+    return svg;
+  }
   const can=(role)=>currentUser?.role===role;
   const auditAccess=()=>['Administrador','Gestor','Auditor'].includes(currentUser?.role);
   const usersAccess=auditAccess;
@@ -67,11 +88,15 @@
   }
   function nav(){
     const root=by('navigation');root.replaceChildren();
+    let group='';
     for(const [key,icon,text] of navLinks){
       if(key==='users'&&!usersAccess() || key==='audit'&&!auditAccess())continue;
+      const nextGroup=key==='dashboard'?'Workspace':['users','warehouses','audit','company'].includes(key)?'Administração':'Operações';
+      if(nextGroup!==group){group=nextGroup;root.append(el('div','nav-group',group))}
       const b=el('button',page===key?'active':'');
+      if(page===key)b.setAttribute('aria-current','page');
       b.type='button';b.dataset.page=key;
-      const glyph=el('span','nav-icon',icon);
+      const glyph=el('span','nav-icon');glyph.append(navIcon(key));
       b.append(glyph,el('span','',text));
       b.addEventListener('click',()=>{page=key;menuOpen=false;by('workspace').querySelector('.sidebar').classList.remove('open');nav();void render()});
       root.append(b);
@@ -177,7 +202,8 @@
     if(usersAccess())entries.unshift(['users','♙','Equipa e acessos']);
     if(auditAccess())entries.push(['audit','◷','Consultar auditoria']);
     entries.forEach(([key,glyph,label])=>{
-      const b=button(glyph+'  '+label,()=>{page=key;nav();void render()},'quick-link');
+      const b=button(label,()=>{page=key;nav();void render()},'quick-link');
+      b.prepend(navIcon(key));
       quick.append(b);
     });
     shortcuts.append(quick);lower.append(shortcuts);
