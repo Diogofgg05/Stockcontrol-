@@ -147,6 +147,27 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.get_by_role("heading",name="Movimentos de stock").wait_for()
             page.get_by_role("button",name="Registar movimento").click()
             form=page.locator('dialog.sr-dialog .sr-dialog-form')
+            # V12: a searchable popup keeps the actual select and form events.
+            material = form.locator('select').first
+            original_value = material.input_value()
+            material.click()
+            popup = page.locator('.sc-select-popup:popover-open')
+            popup.wait_for()
+            assert popup.get_by_role("listbox").count() == 1
+            page.screenshot(path=str(CAPTURES/"enterprise-select-desktop.png"))
+            popup.get_by_role("combobox").fill("no-such-option")
+            popup.get_by_text("Nenhuma opção encontrada.").wait_for()
+            page.keyboard.press("Escape")
+            popup.wait_for(state="hidden")
+            assert material.input_value() == original_value
+            material.focus()
+            page.keyboard.press("ArrowDown")
+            popup.wait_for()
+            page.keyboard.press("Enter")
+            popup.wait_for(state="hidden")
+            assert material.input_value() == original_value
+            assert form.locator('[name="quantity"]').evaluate("(el) => el.getBoundingClientRect().width <= 180")
+            page.screenshot(path=str(CAPTURES/"enterprise-movement-form-desktop.png"))
             form.locator('[name="quantity"]').fill("20")
             form.locator('button[type="submit"]').click()
             page.locator('.table-scroll tbody tr').first.wait_for()
