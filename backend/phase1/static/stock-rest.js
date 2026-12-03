@@ -291,16 +291,26 @@ function operationalPages(h){
     const enters=records.filter(x=>Number(x.delta)>0).length, exits=records.filter(x=>Number(x.delta)<0).length;
     metrics(root,[['Movimentos recentes',records.length,'Últimos 100 movimentos'],['Entradas',enters,'No histórico apresentado'],['Saídas',exits,'No histórico apresentado']]);
     const p=panel(root,'Histórico de movimentos','Transferências geram uma linha para saída e outra para entrada.');
-    const rows=records.map(x=>({...x,material_name:names[x.material_id]?.name||'Material',warehouse_name:loc[x.warehouse_id]?.name||'Armazém'}));
-    renderTable(p,{columns:[
+    const rows=records.map(x=>({...x,material_name:names[x.material_id]?.name||'Material',warehouse_name:loc[x.warehouse_id]?.name||'Armazém',approval_status:x.approval?'Confirmada':'Por confirmar'}));
+    const movementCard=x=>{
+      const card=node('article','sc-record-card sc-operation-card'),head=node('div','sc-record-head');
+      const mark=node('span','sc-operation-mark '+(Number(x.delta)>0?'entry':'exit'),Number(x.delta)>0?'↙':'↗');
+      head.append(mark,cellGroup(x.material_name,x.kind+' · '+x.warehouse_name));card.append(head);
+      const detail=node('div','sc-material-details'),change=node('div'),stock=node('div');
+      change.append(node('small','','Variação'),node('strong',Number(x.delta)>0?'sr-positive':'sr-negative',(Number(x.delta)>0?'+':'')+amount(x.delta)));
+      stock.append(node('small','','Stock final'),node('strong','',amount(x.on_hand_after)));detail.append(change,stock);card.append(detail);
+      const tags=node('div','sc-record-tags');tags.append(node('span','sc-approval-tag '+(x.approval?'confirmed':'pending'),x.approval?'Confirmada':'Por confirmar'),node('small','sr-muted',safeDate(x.created_at)));card.append(tags);
+      card.append(btn(x.approval?'Ver comprovativo':'Confirmar operação',()=>approvalDialog(x),x.approval?'secondary':'primary'));return card;
+    };
+    renderTable(p,{cardRenderer:movementCard,columns:[
       {label:'Movimento',render:x=>pill(x.kind)},
       {label:'Material',render:x=>cellGroup(x.material_name,names[x.material_id]?.sku)},
       {label:'Armazém',field:'warehouse_name'},
       {label:'Variação',render:x=>node('strong',Number(x.delta)<0?'sr-negative':'sr-positive',(Number(x.delta)>0?'+':'')+amount(x.delta))},
       {label:'Stock final',render:x=>amount(x.on_hand_after)},
       {label:'Data',render:x=>safeDate(x.created_at)},
-      {label:'Confirmação',render:x=>btn(x.approval?'Ver comprovativo':'Confirmar operação',()=>approvalDialog(x),x.approval?'secondary':'subtle')}
-    ],records:rows,searchFields:['kind','material_name','warehouse_name'],pageSize:12,
+      {label:'Confirmação',render:x=>actions(node('span','sc-approval-tag '+(x.approval?'confirmed':'pending'),x.approval?'Confirmada':'Por confirmar'),btn(x.approval?'Ver comprovativo':'Confirmar operação',()=>approvalDialog(x),x.approval?'secondary':'subtle'))}
+    ],records:rows,searchFields:['kind','material_name','warehouse_name','approval_status'],filterField:'approval_status',filterOptions:[{value:'Por confirmar',label:'Por confirmar'},{value:'Confirmada',label:'Confirmadas'}],pageSize:12,
     empty:'Ainda não foram registados movimentos.'});
   }
   async function reservations(root){
