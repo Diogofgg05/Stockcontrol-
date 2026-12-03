@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f6f8fc">
+<meta name="theme-color" content="#f3f5f8">
 <meta name="robots" content="noindex,nofollow">
 <title>StockControl · Gestão de Stock e Administração</title>
 <link rel="stylesheet" href="/admin-assets/styles.css">
 <link rel="stylesheet" href="/admin-assets/stock-ui.css">
 <link rel="stylesheet" href="/admin-assets/stock-ux.css">
 <link rel="stylesheet" href="/admin-assets/stock-rest.css">
+<link rel="stylesheet" href="/admin-assets/premium.css">
 <script src="/admin-assets/stock-ui.js" defer></script>
 <script src="/admin-assets/stock-ux.js" defer></script>
 <script src="/admin-assets/stock-rest.js" defer></script>
@@ -20,7 +21,7 @@
 <div id="app">
 <section id="login-screen" class="login-screen">
   <div class="login-panel">
-    <div class="brand"><span class="logo">S</span><div><strong>stockcontrol<span class="blue">.</span></strong><small>ADMINISTRAÇÃO</small></div></div>
+    <div class="brand"><span class="logo">S</span><div><strong>stockcontrol<span class="blue">.</span></strong><small>GESTÃO INDUSTRIAL</small></div></div>
     <div class="login-header"><span class="eyebrow">ÁREA PRIVADA</span><h1>Bem-vindo de volta.</h1><p>Gere a tua equipa, armazéns e permissões num único lugar.</p></div>
     <form id="login-form" class="form-grid">
       <label>Código da empresa<input name="company_code" placeholder="Ex.: AECT" maxlength="24" required autocomplete="organization"></label>
@@ -30,11 +31,11 @@
     </form>
     <p class="security-hint">Sessão temporária no navegador. A palavra-passe não fica guardada.</p>
   </div>
-  <aside class="login-aside" aria-hidden="true"><div class="sphere"></div><div class="login-aside-inner"><span class="eyebrow">STOCKCONTROL · FASE 2</span><h2>Uma operação mais organizada começa aqui.</h2><p>Equipas, armazéns, regras de acesso e rastreabilidade.</p><div class="mini-features"><span>Gestão centralizada</span><span>Permissões por perfil</span><span>Histórico auditável</span></div></div></aside>
+  <aside class="login-aside" aria-hidden="true"><div class="sphere"></div><div class="login-aside-inner"><span class="eyebrow">STOCKCONTROL · WORKSPACE</span><h2>Controlo total. Menos complexidade.</h2><p>Materiais, armazéns, compras e equipas num espaço de trabalho integrado.</p><div class="mini-features"><span>Gestão centralizada</span><span>Permissões por perfil</span><span>Histórico auditável</span></div></div></aside>
 </section>
 <div id="workspace" class="workspace hidden">
   <aside class="sidebar">
-    <div class="brand"><span class="logo">S</span><div><strong>stockcontrol<span class="blue">.</span></strong><small>ADMINISTRAÇÃO</small></div></div>
+    <div class="brand"><span class="logo">S</span><div><strong>stockcontrol<span class="blue">.</span></strong><small>GESTÃO INDUSTRIAL</small></div></div>
     <div class="company-chip"><span class="company-dot"></span><div><strong id="company-name">Empresa</strong><small id="company-code"></small></div></div>
     <nav id="navigation" aria-label="Áreas de administração"></nav>
     <div class="side-footer"><span class="secure-dot"></span> Sessão autenticada <small>Fase 2 · Backend</small></div>
