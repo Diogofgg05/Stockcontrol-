@@ -37,11 +37,13 @@
   <aside class="sidebar">
     <div class="brand"><span class="logo">S</span><div><strong>stockcontrol<span class="blue">.</span></strong><small>GESTÃO INDUSTRIAL</small></div></div>
     <div class="company-chip"><span class="company-dot"></span><div><strong id="company-name">Empresa</strong><small id="company-code"></small></div></div>
+    <div class="sc-nav-tools"><label class="sc-nav-search"><span aria-hidden="true">⌕</span><input id="nav-search" type="search" placeholder="Pesquisar módulos" aria-label="Pesquisar módulos"></label><button id="nav-collapse" type="button" aria-label="Recolher navegação" aria-expanded="true" title="Recolher navegação">‹</button></div>
     <nav id="navigation" aria-label="Áreas de administração"></nav>
     <div class="side-footer"><span class="secure-dot"></span> Sessão autenticada <small>Fase 2 · Backend</small></div>
   </aside>
+  <button id="nav-overlay" class="sc-nav-overlay" type="button" aria-label="Fechar menu"></button>
   <div class="main-column">
-    <header class="topbar"><button id="menu-toggle" class="mobile-menu" aria-label="Abrir menu">☰</button><span class="breadcrumb">Administração <span> / </span> <b id="breadcrumb-page">Visão geral</b></span><div class="topbar-right"><span class="session-pill">● Sessão ativa</span><div class="person"><strong id="user-name"></strong><small id="user-role"></small></div><button id="logout" class="subtle" type="button">Terminar sessão</button></div></header>
+    <header class="topbar"><button id="menu-toggle" class="mobile-menu" aria-label="Abrir menu">☰</button><span class="breadcrumb">Administração <span> / </span> <b id="breadcrumb-page">Visão geral</b></span><div class="topbar-right"><span class="session-pill">● Sessão ativa</span><div class="person"><span id="user-avatar" class="sc-avatar" aria-hidden="true"></span><div><strong id="user-name"></strong><small id="user-role"></small></div></div><button id="logout" class="subtle" type="button">Terminar sessão</button></div></header>
     <main id="main" tabindex="-1"><div id="content"></div><footer>StockControl Fase 2 · Gestão de stock autenticada · Ambiente de desenvolvimento</footer></main>
   </div>
 </div>
