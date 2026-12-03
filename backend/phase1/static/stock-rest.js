@@ -133,7 +133,7 @@ function metrics(root,items){
   root.append(grid);
 }
 function renderTable(container,{columns,records,searchFields=[],filterField=null,filterOptions=null,
-                             pageSize=12,empty='Não existem registos.'}){
+                             pageSize=12,empty='Não existem registos.',cardRenderer=null}){
   const toolbar=node('div','sr-toolbar');
   const input=node('input','sr-search');input.type='search';
   input.placeholder='Pesquisar…';input.setAttribute('aria-label','Pesquisar na tabela');
@@ -144,13 +144,18 @@ function renderTable(container,{columns,records,searchFields=[],filterField=null
     filter.classList.add('sr-table-filter');filter.required=false;toolbar.append(filter);
   }
   const info=node('span','sr-result');
-  toolbar.append(info);container.append(toolbar);
+  toolbar.append(info);
+  let cardMode=false;const cards=node('div','sc-record-grid');cards.hidden=true;
+  if(cardRenderer){const toggle=node('div','sc-view-toggle');const tableButton=btn('Lista',()=>setMode(false),'secondary'),cardButton=btn('Cartões',()=>setMode(true),'secondary');
+    const setMode=value=>{cardMode=value;scroll.hidden=value;cards.hidden=!value;tableButton.setAttribute('aria-pressed',String(!value));cardButton.setAttribute('aria-pressed',String(value));draw()};
+    tableButton.setAttribute('aria-pressed','true');cardButton.setAttribute('aria-pressed','false');toggle.append(tableButton,cardButton);toolbar.append(toggle);}
+  container.append(toolbar);
   const scroll=node('div','table-scroll sr-table-scroll');
   const table=node('table','sr-table');
   const th=node('tr');
   columns.forEach(c=>th.append(node('th','',c.label)));
   const thead=node('thead');thead.append(th);
-  const tbody=node('tbody');table.append(thead,tbody);scroll.append(table);container.append(scroll);
+  const tbody=node('tbody');table.append(thead,tbody);scroll.append(table);container.append(scroll,cards);
   const nav=node('div','sr-pagination'),previous=btn('Anterior',()=>{index=Math.max(index-1,0);draw()},'secondary');
   const status=node('small'),next=btn('Seguinte',()=>{index++;draw()},'secondary');
   nav.append(previous,status,next);container.append(nav);
@@ -168,8 +173,9 @@ function renderTable(container,{columns,records,searchFields=[],filterField=null
     const total=Math.max(1,Math.ceil(filtered.length/pageSize));
     index=Math.min(index,total-1);
     const visible=filtered.slice(index*pageSize,(index+1)*pageSize);
-    tbody.replaceChildren();
-    for(const record of visible){
+    tbody.replaceChildren();cards.replaceChildren();
+    if(cardMode&&cardRenderer){for(const record of visible)cards.append(cardRenderer(record));if(!visible.length)cards.append(node('p','empty',empty));}
+    for(const record of cardMode?[]:visible){
       const tr=node('tr');
       for(const col of columns){
         const cell=node('td');
@@ -180,7 +186,7 @@ function renderTable(container,{columns,records,searchFields=[],filterField=null
       }
       tbody.append(tr);
     }
-    if(!visible.length){const tr=node('tr'),td=node('td','sr-empty',empty);td.colSpan=columns.length;tr.append(td);tbody.append(tr)}
+    if(!cardMode&&!visible.length){const tr=node('tr'),td=node('td','sr-empty',empty);td.colSpan=columns.length;tr.append(td);tbody.append(tr)}
     info.textContent=filtered.length+' de '+records.length+' registos';
     status.textContent='Página '+(index+1)+' de '+total;
     previous.disabled=index===0;next.disabled=index>=total-1;
@@ -231,6 +237,53 @@ function operationalPages(h){
         onSave:v=>call('/transfers','POST',{...v,request_id:request}),notify,render
       });
     };
+    async function approvalDialog(row){
+      try{
+        const data=await call('/operations/'+encodeURIComponent(row.operation_id)+'/approval');
+        const snap=data.snapshot;
+        dialog(data.approval?'Comprovativo de confirmação':'Confirmar operação',
+          'Confirmação eletrónica interna · não é uma assinatura digital qualificada.',d=>{
+          const body=node('div','sc-sign-body');
+          const summary=node('div','sc-sign-summary');
+          summary.append(node('span','eyebrow','REGISTO DE OPERAÇÃO'),node('h3','',snap.kind),node('p','',safeDate(snap.created_at)));
+          for(const m of snap.movements){
+            const r=node('div','sc-sign-row');
+            r.append(node('span','', (names[m.material_id]?.name||m.material_id)+' · '+(loc[m.warehouse_id]?.name||m.warehouse_id)),
+              node('strong','',amount(m.delta_milli/1000)));
+            summary.append(r);
+          }
+          if(snap.note)summary.append(node('p','','Observação: '+snap.note));
+          body.append(summary);
+          if(data.approval){
+            const box=node('div','sc-sign-verified');
+            box.append(node('strong','','Confirmado por '+data.approval.signer_name),node('p','',safeDate(data.approval.signed_at)));
+            body.append(box,node('p','sc-sign-hash','SHA-256: '+data.approval.digest));
+            const download=btn('Exportar comprovativo JSON',()=>{
+              const blob=new Blob([JSON.stringify({approval:data.approval,evidence:data.evidence},null,2)],{type:'application/json'});
+              const url=URL.createObjectURL(blob),a=node('a');
+              a.href=url;a.download='stockcontrol-confirmacao-'+data.approval.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+            });
+            body.append(download);
+          }else if(data.can_sign){
+            const form=node('form','sc-sign-form');
+            const acceptance=node('label','sc-sign-consent'),check=node('input');check.type='checkbox';check.required=true;
+            acceptance.append(check,node('span','','Confirmo o registo desta operação e as quantidades apresentadas.'));
+            const password=field({label:'Confirma a tua palavra-passe',name:'password',type:'password',autoComplete:'current-password'});
+            const save=node('button','primary','Confirmar e registar');save.type='submit';
+            form.append(acceptance,password,save);
+            form.addEventListener('submit',async ev=>{
+              ev.preventDefault();save.disabled=true;
+              try{await call('/operations/'+encodeURIComponent(row.operation_id)+'/approval','POST',
+                {accepted:check.checked,password:form.elements.password.value,digest:data.digest});
+                form.reset();d.close();notify('Confirmação registada.');await render();
+              }catch(e){notify(e.message,true);form.elements.password.value='';}finally{save.disabled=false}
+            });
+            body.append(form);
+          }else body.append(node('p','','Não tens permissão para confirmar esta operação.'));
+          d.append(body);
+        });
+      }catch(e){notify(e.message,true)}
+    }
     const buttons=node('div','sr-actions');
     if(canWrite()&&materials.length&&warehouses.length)buttons.append(btn('Registar movimento',create,'primary'));
     if(canWrite()&&materials.length&&warehouses.filter(w=>w.active).length>1)buttons.append(btn('Transferir material',transfer));
@@ -238,15 +291,26 @@ function operationalPages(h){
     const enters=records.filter(x=>Number(x.delta)>0).length, exits=records.filter(x=>Number(x.delta)<0).length;
     metrics(root,[['Movimentos recentes',records.length,'Últimos 100 movimentos'],['Entradas',enters,'No histórico apresentado'],['Saídas',exits,'No histórico apresentado']]);
     const p=panel(root,'Histórico de movimentos','Transferências geram uma linha para saída e outra para entrada.');
-    const rows=records.map(x=>({...x,material_name:names[x.material_id]?.name||'Material',warehouse_name:loc[x.warehouse_id]?.name||'Armazém'}));
-    renderTable(p,{columns:[
+    const rows=records.map(x=>({...x,material_name:names[x.material_id]?.name||'Material',warehouse_name:loc[x.warehouse_id]?.name||'Armazém',approval_status:x.approval?'Confirmada':'Por confirmar'}));
+    const movementCard=x=>{
+      const card=node('article','sc-record-card sc-operation-card'),head=node('div','sc-record-head');
+      const mark=node('span','sc-operation-mark '+(Number(x.delta)>0?'entry':'exit'),Number(x.delta)>0?'↙':'↗');
+      head.append(mark,cellGroup(x.material_name,x.kind+' · '+x.warehouse_name));card.append(head);
+      const detail=node('div','sc-material-details'),change=node('div'),stock=node('div');
+      change.append(node('small','','Variação'),node('strong',Number(x.delta)>0?'sr-positive':'sr-negative',(Number(x.delta)>0?'+':'')+amount(x.delta)));
+      stock.append(node('small','','Stock final'),node('strong','',amount(x.on_hand_after)));detail.append(change,stock);card.append(detail);
+      const tags=node('div','sc-record-tags');tags.append(node('span','sc-approval-tag '+(x.approval?'confirmed':'pending'),x.approval?'Confirmada':'Por confirmar'),node('small','sr-muted',safeDate(x.created_at)));card.append(tags);
+      card.append(btn(x.approval?'Ver comprovativo':'Confirmar operação',()=>approvalDialog(x),x.approval?'secondary':'primary'));return card;
+    };
+    renderTable(p,{cardRenderer:movementCard,columns:[
       {label:'Movimento',render:x=>pill(x.kind)},
       {label:'Material',render:x=>cellGroup(x.material_name,names[x.material_id]?.sku)},
       {label:'Armazém',field:'warehouse_name'},
       {label:'Variação',render:x=>node('strong',Number(x.delta)<0?'sr-negative':'sr-positive',(Number(x.delta)>0?'+':'')+amount(x.delta))},
       {label:'Stock final',render:x=>amount(x.on_hand_after)},
-      {label:'Data',render:x=>safeDate(x.created_at)}
-    ],records:rows,searchFields:['kind','material_name','warehouse_name'],pageSize:12,
+      {label:'Data',render:x=>safeDate(x.created_at)},
+      {label:'Confirmação',render:x=>actions(node('span','sc-approval-tag '+(x.approval?'confirmed':'pending'),x.approval?'Confirmada':'Por confirmar'),btn(x.approval?'Ver comprovativo':'Confirmar operação',()=>approvalDialog(x),x.approval?'secondary':'subtle'))}
+    ],records:rows,searchFields:['kind','material_name','warehouse_name','approval_status'],filterField:'approval_status',filterOptions:[{value:'Por confirmar',label:'Por confirmar'},{value:'Confirmada',label:'Confirmadas'}],pageSize:12,
     empty:'Ainda não foram registados movimentos.'});
   }
   async function reservations(root){
@@ -465,11 +529,7 @@ window.StockAdminPages=function(h){
     metrics(root,[['Utilizadores',users.length,'Registados'],['Ativos',users.filter(u=>u.active).length,'Com acesso permitido'],
       ['Administradores',users.filter(u=>u.role==='Administrador'&&u.active).length,'Pelo menos um obrigatório']]);
     const p=panel(root,'Gestão de equipa','Alterações de funções e estados ficam registadas na auditoria.');
-    renderTable(p,{records:users.map(x=>({...x,status:x.active?'Ativo':'Inativo'})),columns:[
-      {label:'Colaborador',render:u=>cellGroup(u.name,u.email)},
-      {label:'Perfil',render:u=>pill(u.role)},
-      {label:'Estado',render:u=>pill(u.status,!u.active)},
-      {label:'Ações',render:u=>{
+    const userActions=u=>{
         if(!canAdmin())return node('small','sr-muted','Apenas leitura');
         return actions(btn('Editar',()=>formDialog({title:'Editar utilizador',
           description:'O último administrador ativo não pode ser desativado.',
@@ -477,15 +537,22 @@ window.StockAdminPages=function(h){
             {label:'Perfil',name:'role',value:u.role,options:['Administrador','Gestor','Operador','Auditor'].map(x=>({value:x,label:x}))},
             {label:'Estado',name:'active',value:String(u.active),options:[
               {value:'true',label:'Ativo'},{value:'false',label:'Inativo'}]}],
-          submit:'Guardar utilizador',
-          onSave:v=>call('/users/'+encodeURIComponent(u.id),'PATCH',{name:v.name,role:v.role,active:v.active==='true'}),
-          notify,render
+          submit:'Guardar utilizador',onSave:v=>call('/users/'+encodeURIComponent(u.id),'PATCH',{name:v.name,role:v.role,active:v.active==='true'}),notify,render
         })),btn('Redefinir senha',()=>formDialog({title:'Redefinir palavra-passe',
           description:'Todas as sessões atuais deste utilizador serão revogadas.',
           fields:[{label:'Nova palavra-passe',name:'password',type:'password',autoComplete:'new-password'}],
-          submit:'Redefinir',onSave:v=>call('/users/'+encodeURIComponent(u.id)+'/reset-password','POST',v),
-          notify,render})));
-      }}
+          submit:'Redefinir',onSave:v=>call('/users/'+encodeURIComponent(u.id)+'/reset-password','POST',v),notify,render})));
+    };
+    const userCard=u=>{
+      const card=node('article','sc-record-card'),head=node('div','sc-record-head'),avatar=node('span','sc-team-avatar '+({Administrador:'purple',Gestor:'blue',Operador:'green',Auditor:'slate'}[u.role]||'slate'),u.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase());
+      head.append(avatar,cellGroup(u.name,u.email));card.append(head);
+      const tags=node('div','sc-record-tags');tags.append(pill(u.role),pill(u.status,!u.active));card.append(tags,userActions(u));return card;
+    };
+    renderTable(p,{cardRenderer:userCard,records:users.map(x=>({...x,status:x.active?'Ativo':'Inativo'})),columns:[
+      {label:'Colaborador',render:u=>cellGroup(u.name,u.email)},
+      {label:'Perfil',render:u=>pill(u.role)},
+      {label:'Estado',render:u=>pill(u.status,!u.active)},
+      {label:'Ações',render:userActions}
     ],searchFields:['name','email','role','status'],filterField:'status',
       filterOptions:[{value:'Ativo',label:'Ativos'},{value:'Inativo',label:'Inativos'}],
       empty:'Não existem utilizadores para apresentar.'});

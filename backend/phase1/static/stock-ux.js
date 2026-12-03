@@ -216,6 +216,20 @@
     const badge=tag('small','stock-ux-count');badge.setAttribute('aria-live','polite');
     const bar=tag('div','stock-ux-filter-bar');bar.append(filters,badge);
     panel.querySelector('.panel-title')?.after(bar);
+    const categories=tag('div','sc-category-grid');bar.before(categories);
+    const categoryNames=[...new Set(materials.map(m=>m.category))].sort();
+    const categoryButtons=[];
+    for(const category of categoryNames){
+      const members=materials.filter(m=>m.category===category),tile=button('',()=>{cat.value=cat.value===category?'':category;refresh(true)},'sc-category-card');
+      const img=tag('img');img.src='/admin-assets/assets/'+iconFor(members[0])+'.svg';img.alt='';
+      const copy=tag('span','sc-category-copy');copy.append(tag('strong','',category),tag('small','',members.length+' referências'));
+      tile.append(img,copy);tile.setAttribute('aria-pressed','false');categories.append(tile);categoryButtons.push([category,tile]);
+    }
+    if(!categoryNames.length)categories.hidden=true;
+    const view=tag('div','sc-view-toggle'),grid=tag('div','sc-record-grid sc-material-grid');grid.hidden=true;let cardMode=false;
+    const listButton=button('Lista',()=>setMode(false),'secondary'),cardButton=button('Cartões',()=>setMode(true),'secondary');
+    listButton.setAttribute('aria-pressed','true');cardButton.setAttribute('aria-pressed','false');view.append(listButton,cardButton);bar.append(view);wrap.after(grid);
+    function setMode(value){cardMode=value;wrap.hidden=value;grid.hidden=!value;listButton.setAttribute('aria-pressed',String(!value));cardButton.setAttribute('aria-pressed',String(value));refresh()}
     const header=tag('th','','Disponível');thead.insertBefore(header,thead.children[3]||null);
     data.forEach(({m,tr})=>{
       const name=tr.querySelector('td:first-child');
@@ -238,7 +252,7 @@
     const nav=tag('div','stock-ux-pagination');
     const previous=button('Anterior',()=>{if(page>0){page--;refresh()}},'secondary');
     const next=button('Seguinte',()=>{page++;refresh()},'secondary');
-    const current=tag('small','','');nav.append(previous,current,next);wrap.after(nav);
+    const current=tag('small','','');nav.append(previous,current,next);grid.after(nav);
     function refresh(resetPage=false){
       if(resetPage)page=0;
       const q=search.value.trim().toLocaleLowerCase('pt-PT');
@@ -258,7 +272,9 @@
       const totalPages=Math.max(1,Math.ceil(selected.length/pageSize));
       page=Math.min(page,totalPages-1);
       const visible=selected.slice(page*pageSize,(page+1)*pageSize);
-      tbody.replaceChildren(...visible.map(x=>x.tr));
+      tbody.replaceChildren(...(cardMode?[]:visible.map(x=>x.tr)));
+      grid.replaceChildren();
+      for(const [category,tile] of categoryButtons)tile.setAttribute('aria-pressed',String(cat.value===category));
       visible.forEach(({m,tr})=>{
         const qty=stockOf(m),node=tr.querySelector('.stock-ux-qty');
         node.textContent='';
@@ -266,7 +282,16 @@
           Number(m.minimum)>0&&qty<=Number(m.minimum)?' low':'good'),
           new Intl.NumberFormat('pt-PT',{maximumFractionDigits:3}).format(qty)+' '+m.unit);
         node.append(state);
+        if(cardMode){
+          const card=tag('article','sc-record-card sc-material-card'),photo=makePhoto(m,h),head=tag('div','sc-record-head');
+          const copy=tag('div','sc-record-copy');copy.append(tag('strong','',m.name),tag('small','',m.sku+' · '+m.category));head.append(photo,copy);card.append(head);
+          const details=tag('div','sc-material-details'),quantity=tag('div'),cost=tag('div');quantity.append(tag('small','','Disponível'),state.cloneNode(true));cost.append(tag('small','','Custo unitário'),tag('strong','',new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(Number(m.unit_cost))));details.append(quantity,cost);card.append(details);
+          const action=tag('div','sc-record-actions');
+          for(const original of tr.lastElementChild?.querySelectorAll('button')||[]){const clone=button(original.textContent,()=>original.click(),original.className);clone.disabled=original.disabled;action.append(clone)}
+          card.append(action);grid.append(card);
+        }
       });
+      if(cardMode&&!visible.length)grid.append(tag('p','empty','Nenhum material corresponde aos filtros.'));
       previous.disabled=page===0;next.disabled=page>=totalPages-1;
       current.textContent='Página '+(page+1)+' de '+totalPages;
       badge.textContent=selected.length+' de '+materials.length+' materiais · até 500 por consulta';

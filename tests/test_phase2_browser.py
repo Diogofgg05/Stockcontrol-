@@ -68,6 +68,17 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.on("pageerror",lambda e: errors.append(str(e)))
             login(page,origin)
             page.screenshot(path=str(CAPTURES/"dashboard-desktop.png"))
+            page.get_by_role("button",name="Recolher navegação").click()
+            assert page.locator("#workspace.sc-rail").count()==1
+            page.screenshot(path=str(CAPTURES/"dashboard-compact-desktop.png"))
+            page.get_by_role("button",name="Expandir navegação").click()
+            page.get_by_role("searchbox",name="Pesquisar módulos").fill("inventario")
+            assert page.locator('[data-page="inventory"]').count()==1
+            assert page.locator('[data-page="purchases"]').count()==0
+            page.get_by_role("searchbox",name="Pesquisar módulos").fill("")
+            assert page.locator('[data-page="purchases"]').count()==1
+            assert page.locator(".sc-chart-bar").count()==14
+            page.get_by_role("heading",name="Confirmações eletrónicas").wait_for()
             page.locator('[data-page="inventory"]').click()
             page.wait_for_timeout(1000)
             assert page.get_by_role("heading",name="Inventário real").count()==1, (
@@ -99,6 +110,11 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.get_by_role("button",name="Guardar fotografia").click()
             page.get_by_role("button",name="Editar foto").wait_for(timeout=10000)
             page.screenshot(path=str(CAPTURES/"inventory-desktop.png"))
+            page.get_by_role("button",name="Cartões",exact=True).click()
+            assert page.locator(".sc-material-card").count()==1
+            page.screenshot(path=str(CAPTURES/"inventory-cards-desktop.png"))
+            page.get_by_role("button",name="Lista",exact=True).click()
+            assert page.locator(".stock-ux-material").count()==1
             page.get_by_role("button",name="Adicionar material").click()
             second=page.locator('dialog.stock-ux-dialog .edit-form')
             second.locator('[name="sku"]').fill("CON-002")
@@ -115,6 +131,32 @@ def test_phase2_browser_and_screenshots(tmp_path):
             form.locator('button[type="submit"]').click()
             page.locator('.table-scroll tbody tr').first.wait_for()
             page.screenshot(path=str(CAPTURES/"movements-desktop.png"))
+            page.get_by_role("button",name="Confirmar operação").first.click()
+            sign=page.get_by_role("dialog",name="Confirmar operação")
+            sign.get_by_role("checkbox").check()
+            sign.locator('[name="password"]').fill(PASSWORD)
+            page.screenshot(path=str(CAPTURES/"confirmation-modal-desktop.png"))
+            sign.get_by_role("button",name="Confirmar e registar").click()
+            page.get_by_role("button",name="Ver comprovativo").first.wait_for()
+            page.get_by_role("button",name="Ver comprovativo").first.click()
+            proof=page.get_by_role("dialog",name="Comprovativo de confirmação")
+            proof.get_by_text("Confirmado por Administrador").wait_for()
+            page.screenshot(path=str(CAPTURES/"confirmation-proof-desktop.png"))
+            with page.expect_download() as proof_download:
+                proof.get_by_role("button",name="Exportar comprovativo JSON").click()
+            assert proof_download.value.suggested_filename.endswith(".json")
+            proof.get_by_role("button",name="Fechar").click()
+            page.screenshot(path=str(CAPTURES/"movements-confirmed-desktop.png"))
+            page.get_by_role("button",name="Cartões",exact=True).click()
+            assert page.locator(".sc-operation-card").count()==1
+            page.get_by_text("Confirmada",exact=True).first.wait_for()
+            page.screenshot(path=str(CAPTURES/"movements-cards-desktop.png"))
+            page.get_by_role("button",name="Lista",exact=True).click()
+            page.locator('.sr-table-filter').select_option("Por confirmar")
+            assert page.locator(".sr-table .sr-empty").count()==1
+            page.locator('.sr-table-filter').select_option("Confirmada")
+            page.get_by_role("button",name="Ver comprovativo").first.wait_for()
+            page.locator('.sr-table-filter').select_option("")
             page.locator('[data-page="suppliers"]').click()
             page.get_by_role("button",name="Novo fornecedor").click()
             form=page.locator('dialog.sr-dialog .sr-dialog-form')
@@ -167,6 +209,10 @@ def test_phase2_browser_and_screenshots(tmp_path):
             user_form.locator('[type="submit"]').click()
             page.get_by_text("Trabalhador Industrial").first.wait_for()
             page.screenshot(path=str(CAPTURES/"users-updated-desktop.png"))
+            page.get_by_role("button",name="Cartões",exact=True).click()
+            assert page.locator(".sc-record-card").count()==2
+            page.screenshot(path=str(CAPTURES/"users-cards-desktop.png"))
+            page.get_by_role("button",name="Lista",exact=True).click()
 
             page.locator('[data-page="warehouses"]').click()
             page.get_by_role("heading",name="Armazéns",exact=True).wait_for()

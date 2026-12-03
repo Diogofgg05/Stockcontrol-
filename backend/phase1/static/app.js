@@ -3,6 +3,9 @@
   // Security: the bearer token lives only in JS memory; never localStorage.
   let token=null, currentUser=null, currentCompany=null, page='dashboard', menuOpen=false;
   let toastTimer;
+  let navCollapsed=false;
+  const closedGroups=new Set();
+  const normalizeSearch=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const el=(tag,cls,text)=>{
     const node=document.createElement(tag);
     if(cls)node.className=cls;
@@ -23,6 +26,27 @@
     ['audit','◷','Auditoria'],
     ['company','⚙','Empresa']
   ];
+  const iconPaths={
+    dashboard:['M3 3h7v7H3z','M14 3h7v7h-7z','M3 14h7v7H3z','M14 14h7v7h-7z'],
+    inventory:['M21 8 12 3 3 8v8l9 5 9-5z','m3 8 9 5 9-5','M12 13v8','m7.5 5.5 9 5'],
+    stockMovements:['M3 7h17','m16 3 4 4-4 4','M21 17H4','m8 13-4 4 4 4'],
+    reservations:['M5 4h14v16l-7-4-7 4z'],purchases:['M3 3h2l3 12h10l3-9H6','M9 20h.01','M18 20h.01'],
+    suppliers:['M3 5h12v13H3z','M15 10h4l3 4v4h-7','M7 20h.01','M18 20h.01'],
+    counts:['M8 4H5v17h14V4h-3','M9 3h6v4H9z','m8 13 2 2 5-5','M8 18h8'],
+    scanner:['M3 3h6v6H3z','M15 3h6v6h-6z','M3 15h6v6H3z','M15 15h3v3h3v3h-6z'],
+    users:['M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2','M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8','M17 4a4 4 0 0 1 0 7','M20 21v-2a4 4 0 0 0-3-4'],
+    warehouses:['M3 21V8l9-5 9 5v13z','M7 21V11h10v10','M7 15h10','M7 18h10'],
+    audit:['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18','M12 7v5l3 2'],
+    company:['M4 21V3h12v18','M16 9h4v12','M2 21h20','M8 7h4','M8 11h4','M8 15h4']
+  };
+  function navIcon(key){
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','19');svg.setAttribute('height','19');
+    svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.65');
+    svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.setAttribute('aria-hidden','true');
+    for(const d of iconPaths[key]||[]){const p=document.createElementNS(ns,'path');p.setAttribute('d',d);svg.append(p)}
+    return svg;
+  }
   const can=(role)=>currentUser?.role===role;
   const auditAccess=()=>['Administrador','Gestor','Auditor'].includes(currentUser?.role);
   const usersAccess=auditAccess;
@@ -62,21 +86,38 @@
     by('company-code').textContent=currentCompany.code;
     by('user-name').textContent=currentUser.name;
     by('user-role').textContent=currentUser.role;
+    by('user-avatar').textContent=currentUser.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();
+    by('nav-search').value='';
+    closedGroups.clear();
+    setMenu(false);
     nav();
     void render();
   }
   function nav(){
     const root=by('navigation');root.replaceChildren();
+    let group='';
+    const query=normalizeSearch(by('nav-search').value.trim());
     for(const [key,icon,text] of navLinks){
       if(key==='users'&&!usersAccess() || key==='audit'&&!auditAccess())continue;
+      const nextGroup=key==='dashboard'?'Principal':['users','warehouses','audit','company'].includes(key)?'Administração':'Operações';
+      if(query&&!normalizeSearch(text+' '+nextGroup).includes(query))continue;
+      if(nextGroup!==group){
+        group=nextGroup;
+        const toggle=el('button','nav-group',group);toggle.type='button';toggle.setAttribute('aria-expanded',String(!closedGroups.has(group)||!!query||navCollapsed));
+        toggle.addEventListener('click',()=>{if(closedGroups.has(nextGroup))closedGroups.delete(nextGroup);else closedGroups.add(nextGroup);nav()});root.append(toggle);
+      }
+      if(!query&&!navCollapsed&&closedGroups.has(group)&&page!==key)continue;
       const b=el('button',page===key?'active':'');
-      b.type='button';b.dataset.page=key;
-      const glyph=el('span','nav-icon',icon);
+      if(page===key)b.setAttribute('aria-current','page');
+      b.type='button';b.dataset.page=key;b.title=text;b.setAttribute('aria-label',text);
+      const glyph=el('span','nav-icon');glyph.append(navIcon(key));
       b.append(glyph,el('span','',text));
-      b.addEventListener('click',()=>{page=key;menuOpen=false;by('workspace').querySelector('.sidebar').classList.remove('open');nav();void render()});
+      b.addEventListener('click',()=>{page=key;setMenu(false);nav();void render()});
       root.append(b);
     }
+    if(!root.children.length)root.append(el('p','sc-nav-empty','Nenhum módulo encontrado.'));
   }
+  function setMenu(open){menuOpen=open;by('workspace').classList.toggle('sc-menu-open',open);by('workspace').querySelector('.sidebar').classList.toggle('open',open);by('menu-toggle').setAttribute('aria-expanded',String(open));}
   function heading(kicker,title,description,action=null){
     const h=el('div','page-heading'),copy=el('div');
     copy.append(el('span','eyebrow',kicker),el('h1','',title),el('p','',description));
@@ -137,9 +178,9 @@
     p.append(form);return p;
   }
   async function dashboard(root){
-    const [wh,events,users,inventory]=await Promise.all([
+    const [wh,events,users,inventory,movements]=await Promise.all([
       call('/warehouses'),auditAccess()?call('/audit?limit=5'):Promise.resolve([]),
-      usersAccess()?call('/users'):Promise.resolve([]),call('/stock/summary','GET',null,'v2')
+      usersAccess()?call('/users'):Promise.resolve([]),call('/stock/summary','GET',null,'v2'),call('/movements?limit=100','GET',null,'v2')
     ]);
     const metrics=el('div','grid-metrics');
     metrics.append(metric('Armazéns',wh.length,'Localizações registadas'),
@@ -150,7 +191,46 @@
       metric('Materiais com stock baixo',inventory.low_stock_materials,'Stock disponível face ao mínimo'),
       metric('Reservas ativas',inventory.active_reservations,'Alocadas à produção'),
       metric('Saldos por armazém',inventory.locations_with_stock,'Pontos com movimentos'));
-    root.append(heading('CENTRO DE GESTÃO','Visão geral','Administração da empresa e operações de controlo.'),metrics);
+    const overview=el('div','sc-overview'),hero=el('section','sc-overview-hero');
+    hero.append(el('span','eyebrow','WORKSPACE INDUSTRIAL'),el('h2','','A tua operação, num só lugar.'),
+      el('p','','Consulta materiais, gere movimentos e acompanha as confirmações da tua equipa.'));
+    const openInventory=button('Explorar inventário',()=>{page='inventory';nav();void render()},'quick-link');
+    openInventory.prepend(navIcon('inventory'));hero.append(openInventory);
+    const health=el('section','sc-overview-health');
+    const total=Number(inventory.materials)||0,low=Number(inventory.low_stock_materials)||0;
+    const healthy=Math.max(0,total-low),ratio=total?Math.round(100*healthy/total):0;
+    const track=el('div','sc-ratio'),progress=el('progress');progress.max=100;progress.value=ratio;
+    progress.setAttribute('aria-label','Percentagem de referências sem alerta de stock baixo');track.append(progress);
+    health.append(el('span','eyebrow','INDICADOR DE STOCK'),el('h2','','Referências sem alerta de mínimo'),
+      el('strong','',total?ratio+'%':'—'),track,el('p','hint',total?healthy+' de '+total+' referências · '+low+' com stock baixo':'Adiciona materiais para acompanhar este indicador.'));
+    overview.append(hero,health);
+    root.append(heading('CENTRO DE GESTÃO','Visão geral','Administração da empresa e operações de controlo.'),overview,metrics);
+    const analytics=el('div','sc-analytics');
+    const movementPanel=panel('Atividade de stock','Últimos 7 dias · até 100 movimentos mais recentes');
+    const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('pt-PT',{weekday:'short'}),key:d.toLocaleDateString('en-CA'),in:0,out:0}});
+    for(const movement of movements){
+      const date=new Date(movement.created_at);if(!Number.isFinite(date.getTime()))continue;
+      const day=days.find(x=>x.key===date.toLocaleDateString('en-CA'));if(day)day[Number(movement.delta)>0?'in':'out']++;
+    }
+    const max=Math.max(1,...days.flatMap(d=>[d.in,d.out]));
+    const chart=el('div','sc-chart');chart.setAttribute('role','group');chart.setAttribute('aria-label','Contagem de movimentos por dia');
+    for(const day of days){
+      const column=el('div','sc-chart-column'),bars=el('div','sc-chart-bars');
+      for(const kind of ['in','out']){
+        const bar=el('progress','sc-chart-bar '+kind);bar.max=max;bar.value=day[kind];bar.title=day.label+' · '+(kind==='in'?'Entradas':'Saídas')+': '+day[kind];bar.setAttribute('aria-label',bar.title);bars.append(bar);
+      }
+      column.append(bars,el('small','',day.label));chart.append(column);
+    }
+    const legend=el('div','sc-chart-legend');legend.append(el('span','in','Entradas'),el('span','out','Saídas'));movementPanel.append(chart,legend);
+    const review=panel('Confirmações eletrónicas','Estado das operações presentes no histórico recente');
+    const unique=[...new Map(movements.map(m=>[m.operation_id,m])).values()].filter(m=>m.operation_id);
+    const confirmed=unique.filter(m=>m.approval).length;
+    const reviewBody=el('div','sc-review-body');
+    for(const [label,count,cls] of [['Confirmadas',confirmed,'confirmed'],['Por confirmar',unique.length-confirmed,'pending']]){
+      const line=el('div','sc-review-line');line.append(el('span',cls,label),el('strong','',count));reviewBody.append(line);
+    }
+    const reviewButton=button('Consultar movimentos',()=>{page='stockMovements';nav();void render()},'secondary');reviewBody.append(reviewButton);review.append(reviewBody);
+    analytics.append(movementPanel,review);root.append(analytics);
     const sections=el('div','section-grid');
     const p=panel('Armazéns','Estado atual das localizações');
     const list=el('div','list');
@@ -177,7 +257,8 @@
     if(usersAccess())entries.unshift(['users','♙','Equipa e acessos']);
     if(auditAccess())entries.push(['audit','◷','Consultar auditoria']);
     entries.forEach(([key,glyph,label])=>{
-      const b=button(glyph+'  '+label,()=>{page=key;nav();void render()},'quick-link');
+      const b=button(label,()=>{page=key;nav();void render()},'quick-link');
+      b.prepend(navIcon(key));
       quick.append(b);
     });
     shortcuts.append(quick);lower.append(shortcuts);
@@ -318,8 +399,14 @@
   by('logout').addEventListener('click',async()=>{
     try{await call('/auth/logout','POST',{})}catch{}finally{showLogin();notify('Sessão terminada.')}
   });
+  by('nav-search').addEventListener('input',nav);
+  by('nav-collapse').addEventListener('click',()=>{
+    navCollapsed=!navCollapsed;by('workspace').classList.toggle('sc-rail',navCollapsed);
+    const control=by('nav-collapse');control.textContent=navCollapsed?'›':'‹';control.setAttribute('aria-expanded',String(!navCollapsed));control.setAttribute('aria-label',navCollapsed?'Expandir navegação':'Recolher navegação');control.title=control.getAttribute('aria-label');by('nav-search').value='';nav();
+  });
+  by('nav-overlay').addEventListener('click',()=>setMenu(false));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menuOpen)setMenu(false)});
   by('menu-toggle').addEventListener('click',()=>{
-    menuOpen=!menuOpen;
-    by('workspace').querySelector('.sidebar').classList.toggle('open',menuOpen);
+    setMenu(!menuOpen);
   });
 })();
