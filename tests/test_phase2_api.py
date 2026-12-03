@@ -287,3 +287,36 @@ def test_supplier_edit_requires_manager_and_preserves_tenant_boundaries(e):
     assert c.get("/api/v2/suppliers",headers=a).json()[0]["active"] is False
     events=c.get("/api/v1/audit",headers=a).json()
     assert any(event["action"]=="supplier.updated" for event in events)
+
+
+def test_operation_confirmation_evidence_and_permissions(e):
+    import hashlib
+    import json
+    c,app,a,b,wa,wb,m,part,sup,post,auth=e
+    movement=post("/movements",op(wa,m["id"],"Entrada","8","SIGN-MOVEMENT-01"))
+    url="/api/v2/operations/"+movement["operation_id"]+"/approval"
+    assert c.get(url,headers=b).status_code==404
+    assert c.get(url).status_code==401
+    preview=c.get(url,headers=a).json()
+    payload={"accepted":True,"password":PASSWORD,"digest":preview["digest"]}
+    assert preview["approval"] is None
+    assert c.post(url,headers=b,json=payload).status_code==404
+    assert c.post(url,headers=a,json={**payload,"accepted":False}).status_code==422
+    assert c.post(url,headers=a,json={**payload,"digest":"0"*64}).status_code==409
+    assert c.post(url,headers=a,json={**payload,"password":"invalid"}).status_code==403
+    assert c.post("/api/v1/users",headers=a,json={"name":"Operator","email":"ops@aect.example",
+        "password":OP_PASSWORD,"role":"Operador"}).status_code==201
+    operator=auth(email="ops@aect.example",password=OP_PASSWORD)
+    assert c.post(url,headers=operator,json={**payload,"password":OP_PASSWORD}).status_code==403
+    result=c.post(url,headers=a,json=payload)
+    assert result.status_code==201,result.text
+    proof=c.get(url,headers=a).json()
+    canonical=json.dumps(proof["evidence"],ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    assert hashlib.sha256(canonical.encode()).hexdigest()==result.json()["digest"]
+    assert proof["evidence"]["snapshot"]==preview["snapshot"]
+    assert proof["approval"]["signer_name"]=="Admin AECT"
+    assert "password" not in proof["evidence"]
+    assert c.post(url,headers=a,json=payload).status_code==409
+    assert c.get("/api/v2/movements",headers=a).json()[0]["approval"]["id"]==result.json()["id"]
+    assert c.get("/api/v2/balances",headers=a).json()[0]["on_hand"]=="8"
+    assert any(v["action"]=="stock.operation_confirmed" for v in c.get("/api/v1/audit",headers=a).json())
