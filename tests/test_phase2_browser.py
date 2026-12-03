@@ -68,6 +68,23 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.on("pageerror",lambda e: errors.append(str(e)))
             login(page,origin)
             page.screenshot(path=str(CAPTURES/"dashboard-desktop.png"))
+            # V11: keyboard palette, density and truthful dashboard.
+            assert page.locator('[data-page="dashboard"]').get_attribute("aria-current") == "page"
+            assert page.locator(".sc-kpi").count() == 4
+            page.locator("#density-toggle").click()
+            assert page.locator("#workspace").evaluate("(el) => el.classList.contains('sc-compact')")
+            page.locator("#density-toggle").click()
+            page.keyboard.press("Control+k")
+            page.get_by_role("dialog", name="Navegação rápida").wait_for()
+            page.get_by_role("searchbox", name="Pesquisar páginas").fill("inventario")
+            assert page.locator(".sc-command-item").count() == 1
+            page.screenshot(path=str(CAPTURES/"command-palette-desktop.png"))
+            page.keyboard.press("Enter")
+            page.get_by_role("heading", name="Inventário real").wait_for()
+            assert page.locator('[data-page="inventory"]').get_attribute("aria-current") == "page"
+            page.locator('[data-page="dashboard"]').click()
+            page.locator(".grid-metrics .metric").first.wait_for()
+
             page.locator('[data-page="inventory"]').click()
             page.wait_for_timeout(1000)
             assert page.get_by_role("heading",name="Inventário real").count()==1, (
@@ -99,6 +116,25 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.get_by_role("button",name="Guardar fotografia").click()
             page.get_by_role("button",name="Editar foto").wait_for(timeout=10000)
             page.screenshot(path=str(CAPTURES/"inventory-desktop.png"))
+            # V11.1: same material, shared filters and private detail actions.
+            page.get_by_role("button", name="Cartões", exact=True).click()
+            assert page.locator(".sc-material-card").count() == 1
+            page.screenshot(path=str(CAPTURES/"inventory-cards-desktop.png"))
+            page.get_by_role("button", name="Ver detalhes de Cabo industrial 4 pinos").click()
+            drawer = page.get_by_role("dialog", name="Detalhe do material")
+            drawer.wait_for()
+            assert drawer.get_by_text("Cabo industrial 4 pinos", exact=True).count() == 1
+            assert drawer.get_by_role("button", name="Editar fotografia").count() == 1
+            page.screenshot(path=str(CAPTURES/"inventory-drawer-desktop.png"))
+            page.keyboard.press("Escape")
+            drawer.wait_for(state="hidden")
+            page.get_by_role("searchbox", name="Pesquisar inventário").fill("referencia-inexistente")
+            page.get_by_text("Nenhum material corresponde aos filtros.").wait_for()
+            page.get_by_role("button", name="Limpar filtros").click()
+            assert page.locator(".sc-material-card").count() == 1
+            page.get_by_role("button", name="Tabela", exact=True).click()
+            assert page.locator(".stock-ux-material").first.is_visible()
+
             page.get_by_role("button",name="Adicionar material").click()
             second=page.locator('dialog.stock-ux-dialog .edit-form')
             second.locator('[name="sku"]').fill("CON-002")
@@ -111,6 +147,27 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.get_by_role("heading",name="Movimentos de stock").wait_for()
             page.get_by_role("button",name="Registar movimento").click()
             form=page.locator('dialog.sr-dialog .sr-dialog-form')
+            # V12: a searchable popup keeps the actual select and form events.
+            material = form.locator('select').first
+            original_value = material.input_value()
+            material.click()
+            popup = page.locator('.sc-select-popup:popover-open')
+            popup.wait_for()
+            assert popup.get_by_role("listbox").count() == 1
+            page.screenshot(path=str(CAPTURES/"enterprise-select-desktop.png"))
+            popup.get_by_role("combobox").fill("no-such-option")
+            popup.get_by_text("Nenhuma opção encontrada.").wait_for()
+            page.keyboard.press("Escape")
+            popup.wait_for(state="hidden")
+            assert material.input_value() == original_value
+            material.focus()
+            page.keyboard.press("ArrowDown")
+            popup.wait_for()
+            page.keyboard.press("Enter")
+            popup.wait_for(state="hidden")
+            assert material.input_value() == original_value
+            assert form.locator('[name="quantity"]').evaluate("(el) => el.getBoundingClientRect().width <= 180")
+            page.screenshot(path=str(CAPTURES/"enterprise-movement-form-desktop.png"))
             form.locator('[name="quantity"]').fill("20")
             form.locator('button[type="submit"]').click()
             page.locator('.table-scroll tbody tr').first.wait_for()

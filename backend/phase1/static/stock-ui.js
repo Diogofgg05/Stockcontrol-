@@ -38,6 +38,8 @@ window.StockOperationsUI = function(h){
   }
   async function inventory(root){
     const [materials,warehouses,balances]=await get(['/materials','/warehouses','/balances']);
+    // Share the same authenticated response with the visual enhancement, not a second query.
+    root.stockInventorySnapshot={materials,warehouses,balances};
     const summary=el('div','grid-metrics');
     summary.append(metric('Referências',materials.length,'Materiais no catálogo'),
       metric('Localizações',balances.length,'Registos de stock'),
@@ -50,6 +52,7 @@ window.StockOperationsUI = function(h){
     if(!materials.length)p.append(empty('Ainda não existem materiais. Cria uma referência abaixo.'));
     else p.append(table(['Referência','Categoria','Unidade','Mínimo','Custo unitário','Identificação'],materials,m=>{
       const tr=el('tr'),details=el('div');
+      tr.dataset.materialId=m.id;
       details.append(text(m.name),el('small','subtext',m.sku));
       tr.append(td(details),td(m.category),td(m.unit),td(num(m.minimum)),
         td(euro(m.unit_cost)));

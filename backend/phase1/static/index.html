@@ -10,10 +10,13 @@
 <link rel="stylesheet" href="/admin-assets/stock-ui.css">
 <link rel="stylesheet" href="/admin-assets/stock-ux.css">
 <link rel="stylesheet" href="/admin-assets/stock-rest.css">
+<link rel="stylesheet" href="/admin-assets/premium.css">
+<link rel="stylesheet" href="/admin-assets/enterprise-ui.css">
 <script src="/admin-assets/stock-ui.js" defer></script>
 <script src="/admin-assets/stock-ux.js" defer></script>
 <script src="/admin-assets/stock-rest.js" defer></script>
 <script src="/admin-assets/app.js" defer></script>
+<script src="/admin-assets/enterprise-ui.js" defer></script>
 </head>
 <body>
 <a href="#main" class="skip">Saltar para o conteúdo</a>
@@ -40,7 +43,7 @@
     <div class="side-footer"><span class="secure-dot"></span> Sessão autenticada <small>Fase 2 · Backend</small></div>
   </aside>
   <div class="main-column">
-    <header class="topbar"><button id="menu-toggle" class="mobile-menu" aria-label="Abrir menu">☰</button><span class="breadcrumb">Administração <span> / </span> <b id="breadcrumb-page">Visão geral</b></span><div class="topbar-right"><span class="session-pill">● Sessão ativa</span><div class="person"><strong id="user-name"></strong><small id="user-role"></small></div><button id="logout" class="subtle" type="button">Terminar sessão</button></div></header>
+    <header class="topbar"><button id="menu-toggle" class="mobile-menu" aria-label="Menu de navegação" aria-expanded="false" aria-controls="navigation">☰</button><span class="breadcrumb">Administração <span> / </span> <b id="breadcrumb-page">Visão geral</b></span><div class="topbar-right"><button id="command-trigger" class="sc-top-search secondary" type="button" aria-label="Navegação rápida"><span aria-hidden="true">⌕</span><span>Pesquisar páginas</span><kbd>Ctrl K</kbd></button><button id="density-toggle" class="subtle sc-density" type="button" aria-pressed="false" aria-label="Alternar densidade">Compacto</button><span class="session-pill">● Sessão ativa</span><div class="person"><strong id="user-name"></strong><small id="user-role"></small></div><button id="logout" class="subtle" type="button">Terminar sessão</button></div></header>
     <main id="main" tabindex="-1"><div id="content"></div><footer>StockControl Fase 2 · Gestão de stock autenticada · Ambiente de desenvolvimento</footer></main>
   </div>
 </div>
