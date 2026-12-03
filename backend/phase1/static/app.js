@@ -3,6 +3,9 @@
   // Security: the bearer token lives only in JS memory; never localStorage.
   let token=null, currentUser=null, currentCompany=null, page='dashboard', menuOpen=false;
   let toastTimer;
+  let navCollapsed=false;
+  const closedGroups=new Set();
+  const normalizeSearch=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const el=(tag,cls,text)=>{
     const node=document.createElement(tag);
     if(cls)node.className=cls;
@@ -83,25 +86,38 @@
     by('company-code').textContent=currentCompany.code;
     by('user-name').textContent=currentUser.name;
     by('user-role').textContent=currentUser.role;
+    by('user-avatar').textContent=currentUser.name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();
+    by('nav-search').value='';
+    closedGroups.clear();
+    setMenu(false);
     nav();
     void render();
   }
   function nav(){
     const root=by('navigation');root.replaceChildren();
     let group='';
+    const query=normalizeSearch(by('nav-search').value.trim());
     for(const [key,icon,text] of navLinks){
       if(key==='users'&&!usersAccess() || key==='audit'&&!auditAccess())continue;
-      const nextGroup=key==='dashboard'?'Workspace':['users','warehouses','audit','company'].includes(key)?'Administração':'Operações';
-      if(nextGroup!==group){group=nextGroup;root.append(el('div','nav-group',group))}
+      const nextGroup=key==='dashboard'?'Principal':['users','warehouses','audit','company'].includes(key)?'Administração':'Operações';
+      if(query&&!normalizeSearch(text+' '+nextGroup).includes(query))continue;
+      if(nextGroup!==group){
+        group=nextGroup;
+        const toggle=el('button','nav-group',group);toggle.type='button';toggle.setAttribute('aria-expanded',String(!closedGroups.has(group)||!!query||navCollapsed));
+        toggle.addEventListener('click',()=>{if(closedGroups.has(nextGroup))closedGroups.delete(nextGroup);else closedGroups.add(nextGroup);nav()});root.append(toggle);
+      }
+      if(!query&&!navCollapsed&&closedGroups.has(group)&&page!==key)continue;
       const b=el('button',page===key?'active':'');
       if(page===key)b.setAttribute('aria-current','page');
-      b.type='button';b.dataset.page=key;
+      b.type='button';b.dataset.page=key;b.title=text;b.setAttribute('aria-label',text);
       const glyph=el('span','nav-icon');glyph.append(navIcon(key));
       b.append(glyph,el('span','',text));
-      b.addEventListener('click',()=>{page=key;menuOpen=false;by('workspace').querySelector('.sidebar').classList.remove('open');nav();void render()});
+      b.addEventListener('click',()=>{page=key;setMenu(false);nav();void render()});
       root.append(b);
     }
+    if(!root.children.length)root.append(el('p','sc-nav-empty','Nenhum módulo encontrado.'));
   }
+  function setMenu(open){menuOpen=open;by('workspace').classList.toggle('sc-menu-open',open);by('workspace').querySelector('.sidebar').classList.toggle('open',open);by('menu-toggle').setAttribute('aria-expanded',String(open));}
   function heading(kicker,title,description,action=null){
     const h=el('div','page-heading'),copy=el('div');
     copy.append(el('span','eyebrow',kicker),el('h1','',title),el('p','',description));
@@ -357,8 +373,14 @@
   by('logout').addEventListener('click',async()=>{
     try{await call('/auth/logout','POST',{})}catch{}finally{showLogin();notify('Sessão terminada.')}
   });
+  by('nav-search').addEventListener('input',nav);
+  by('nav-collapse').addEventListener('click',()=>{
+    navCollapsed=!navCollapsed;by('workspace').classList.toggle('sc-rail',navCollapsed);
+    const control=by('nav-collapse');control.textContent=navCollapsed?'›':'‹';control.setAttribute('aria-expanded',String(!navCollapsed));control.setAttribute('aria-label',navCollapsed?'Expandir navegação':'Recolher navegação');control.title=control.getAttribute('aria-label');by('nav-search').value='';nav();
+  });
+  by('nav-overlay').addEventListener('click',()=>setMenu(false));
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&menuOpen)setMenu(false)});
   by('menu-toggle').addEventListener('click',()=>{
-    menuOpen=!menuOpen;
-    by('workspace').querySelector('.sidebar').classList.toggle('open',menuOpen);
+    setMenu(!menuOpen);
   });
 })();
