@@ -178,9 +178,9 @@
     p.append(form);return p;
   }
   async function dashboard(root){
-    const [wh,events,users,inventory]=await Promise.all([
+    const [wh,events,users,inventory,movements]=await Promise.all([
       call('/warehouses'),auditAccess()?call('/audit?limit=5'):Promise.resolve([]),
-      usersAccess()?call('/users'):Promise.resolve([]),call('/stock/summary','GET',null,'v2')
+      usersAccess()?call('/users'):Promise.resolve([]),call('/stock/summary','GET',null,'v2'),call('/movements?limit=100','GET',null,'v2')
     ]);
     const metrics=el('div','grid-metrics');
     metrics.append(metric('Armazéns',wh.length,'Localizações registadas'),
@@ -205,6 +205,32 @@
       el('strong','',total?ratio+'%':'—'),track,el('p','hint',total?healthy+' de '+total+' referências · '+low+' com stock baixo':'Adiciona materiais para acompanhar este indicador.'));
     overview.append(hero,health);
     root.append(heading('CENTRO DE GESTÃO','Visão geral','Administração da empresa e operações de controlo.'),overview,metrics);
+    const analytics=el('div','sc-analytics');
+    const movementPanel=panel('Atividade de stock','Últimos 7 dias · até 100 movimentos mais recentes');
+    const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return {label:d.toLocaleDateString('pt-PT',{weekday:'short'}),key:d.toLocaleDateString('en-CA'),in:0,out:0}});
+    for(const movement of movements){
+      const date=new Date(movement.created_at);if(!Number.isFinite(date.getTime()))continue;
+      const day=days.find(x=>x.key===date.toLocaleDateString('en-CA'));if(day)day[Number(movement.delta)>0?'in':'out']++;
+    }
+    const max=Math.max(1,...days.flatMap(d=>[d.in,d.out]));
+    const chart=el('div','sc-chart');chart.setAttribute('role','group');chart.setAttribute('aria-label','Contagem de movimentos por dia');
+    for(const day of days){
+      const column=el('div','sc-chart-column'),bars=el('div','sc-chart-bars');
+      for(const kind of ['in','out']){
+        const bar=el('progress','sc-chart-bar '+kind);bar.max=max;bar.value=day[kind];bar.title=day.label+' · '+(kind==='in'?'Entradas':'Saídas')+': '+day[kind];bar.setAttribute('aria-label',bar.title);bars.append(bar);
+      }
+      column.append(bars,el('small','',day.label));chart.append(column);
+    }
+    const legend=el('div','sc-chart-legend');legend.append(el('span','in','Entradas'),el('span','out','Saídas'));movementPanel.append(chart,legend);
+    const review=panel('Confirmações eletrónicas','Estado das operações presentes no histórico recente');
+    const unique=[...new Map(movements.map(m=>[m.operation_id,m])).values()].filter(m=>m.operation_id);
+    const confirmed=unique.filter(m=>m.approval).length;
+    const reviewBody=el('div','sc-review-body');
+    for(const [label,count,cls] of [['Confirmadas',confirmed,'confirmed'],['Por confirmar',unique.length-confirmed,'pending']]){
+      const line=el('div','sc-review-line');line.append(el('span',cls,label),el('strong','',count));reviewBody.append(line);
+    }
+    const reviewButton=button('Consultar movimentos',()=>{page='stockMovements';nav();void render()},'secondary');reviewBody.append(reviewButton);review.append(reviewBody);
+    analytics.append(movementPanel,review);root.append(analytics);
     const sections=el('div','section-grid');
     const p=panel('Armazéns','Estado atual das localizações');
     const list=el('div','list');
