@@ -11,6 +11,9 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from io import BytesIO
 import re
+import hashlib
+import json
+import time
 import secrets
 import threading
 from typing import Literal
@@ -23,7 +26,8 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 import qrcode
 import qrcode.image.svg
 
-from .main import Base, Company, Warehouse, audit, new_id, utcnow
+from .main import Base, Company, Warehouse, User, audit, new_id, utcnow, ph, UTC
+from argon2.exceptions import VerificationError
 
 SCALE=1000
 MAX_AMOUNT=1_000_000_000 * SCALE
@@ -96,6 +100,55 @@ class StockMovement(Base):
     warehouse_id:Mapped[str]=mapped_column(ForeignKey("warehouses.id"),nullable=False)
     delta_milli:Mapped[int]=mapped_column(Integer,nullable=False)
     balance_after_milli:Mapped[int]=mapped_column(Integer,nullable=False)
+
+
+class OperationApproval(Base):
+    __tablename__="operation_approvals"
+    __table_args__=(UniqueConstraint("company_id","operation_id",name="uq_operation_approval"),)
+    id:Mapped[str]=mapped_column(String(36),primary_key=True,default=new_id)
+    company_id:Mapped[str]=mapped_column(ForeignKey("companies.id"),nullable=False,index=True)
+    operation_id:Mapped[str]=mapped_column(ForeignKey("stock_operations.id"),nullable=False)
+    signer_id:Mapped[str]=mapped_column(ForeignKey("users.id"),nullable=False)
+    signer_name:Mapped[str]=mapped_column(String(80),nullable=False)
+    signed_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False)
+    evidence:Mapped[str]=mapped_column(Text,nullable=False)
+    digest:Mapped[str]=mapped_column(String(64),nullable=False)
+
+
+class ApprovalIn(BaseModel):
+    password:str=Field(min_length=1,max_length=128)
+    accepted:Literal[True]
+    digest:str=Field(pattern=r"^[a-f0-9]{64}$")
+
+
+def utc_iso(value):
+    return (value if value.tzinfo else value.replace(tzinfo=UTC)).astimezone(UTC).isoformat()
+
+
+def canonical(value):
+    return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+
+
+def sha256(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def operation_snapshot(db,company_id,op):
+    rows=db.scalars(select(StockMovement).where(StockMovement.company_id==company_id,
+        StockMovement.operation_id==op.id).order_by(StockMovement.id)).all()
+    if not rows:
+        raise HTTPException(404,"Operação sem movimentos.")
+    return {"operation_id":op.id,"company_id":company_id,"actor_id":op.actor_id,
+            "kind":op.kind,"note":op.note,"created_at":utc_iso(op.created_at),
+            "movements":[{"id":m.id,"material_id":m.material_id,"warehouse_id":m.warehouse_id,
+                "delta_milli":m.delta_milli,"balance_after_milli":m.balance_after_milli} for m in rows]}
+
+
+def approval_out(a):
+    if not a:
+        return None
+    return {"id":a.id,"signer_name":a.signer_name,"signed_at":utc_iso(a.signed_at),
+            "digest":a.digest,"method":"password_confirmation"}
 
 
 class Reservation(Base):
@@ -506,6 +559,58 @@ def install_operations(app,db_session,get_context,require,audit_func):
         return {"operation_id":op.id,"source_available":display(a.on_hand_milli-a.reserved_milli),
                 "destination_on_hand":display(b.on_hand_milli)}
 
+    @app.get("/api/v2/operations/{operation_id}/approval")
+    def approval_preview(operation_id:str,ctx=Depends(get_context),db:Session=Depends(db_session)):
+        user,company,_=ctx
+        op=scoped(db,StockOperation,company.id,operation_id)
+        snapshot=operation_snapshot(db,company.id,op)
+        existing=db.scalar(select(OperationApproval).where(OperationApproval.company_id==company.id,
+            OperationApproval.operation_id==op.id))
+        return {"snapshot":snapshot,"digest":sha256(canonical(snapshot)),"approval":approval_out(existing),
+                "evidence":json.loads(existing.evidence) if existing else None,
+                "can_sign":user.role in MANAGE_ROLES or (user.role=="Operador" and op.actor_id==user.id)}
+
+    @app.post("/api/v2/operations/{operation_id}/approval",status_code=201)
+    def approve_operation(operation_id:str,payload:ApprovalIn,ctx=Depends(require(*WRITE_ROLES)),db:Session=Depends(db_session)):
+        user,company,_=ctx
+        with mutation(db,company.id):
+            op=scoped(db,StockOperation,company.id,operation_id)
+            if user.role=="Operador" and op.actor_id!=user.id:
+                raise HTTPException(403,"Só podes confirmar operações próprias.")
+            if db.scalar(select(OperationApproval.id).where(OperationApproval.company_id==company.id,
+                OperationApproval.operation_id==op.id)):
+                raise HTTPException(409,"Operação já confirmada.")
+            snapshot=operation_snapshot(db,company.id,op)
+            if not secrets.compare_digest(payload.digest,sha256(canonical(snapshot))):
+                raise HTTPException(409,"O conteúdo mudou. Abre novamente a confirmação.")
+            key=("operation-approval",company.id,user.id)
+            with app.state.attempt_lock:
+                recent=[t for t in app.state.attempts.get(key,[]) if time.monotonic()-t<900]
+                if len(recent)>=5:
+                    raise HTTPException(429,"Demasiadas tentativas. Tenta mais tarde.")
+                app.state.attempts[key]=recent+[time.monotonic()]
+            # Re-read identity under the company lock; do not retain credentials.
+            db.refresh(user)
+            if not user.active or user.role not in WRITE_ROLES or (user.role=="Operador" and op.actor_id!=user.id):
+                raise HTTPException(403,"Sem permissão para confirmar.")
+            try:
+                valid=ph.verify(user.password_hash,payload.password)
+            except VerificationError:
+                valid=False
+            if not valid:
+                raise HTTPException(403,"Palavra-passe incorreta.")
+            signed_at=utcnow()
+            evidence=canonical({"version":1,"method":"password_confirmation","statement":"Confirmo o registo desta operação.",
+                "snapshot":snapshot,"signer_id":user.id,"signer_name":user.name,"signed_at":utc_iso(signed_at)})
+            approval=OperationApproval(company_id=company.id,operation_id=op.id,signer_id=user.id,
+                signer_name=user.name,signed_at=signed_at,evidence=evidence,digest=sha256(evidence))
+            db.add(approval);db.flush()
+            audit_func(db,company.id,user.id,"stock.operation_confirmed","stock_operation",op.id,approval.digest)
+            db.commit()
+            with app.state.attempt_lock:
+                app.state.attempts.pop(key,None)
+        return approval_out(approval)
+
     @app.get("/api/v2/movements")
     def movements(limit:int=Query(default=50,ge=1,le=100),
                   ctx=Depends(get_context),db:Session=Depends(db_session)):
@@ -514,7 +619,10 @@ def install_operations(app,db_session,get_context,require,audit_func):
             StockOperation,StockMovement.operation_id==StockOperation.id).where(
             StockMovement.company_id==company_id,StockOperation.company_id==company_id
         ).order_by(StockOperation.created_at.desc(),StockMovement.id.desc()).limit(limit)).all()
-        return [{"id":m.id,"kind":o.kind,"material_id":m.material_id,
+        op_ids={o.id for _,o in entries}
+        approvals={a.operation_id:a for a in db.scalars(select(OperationApproval).where(
+            OperationApproval.company_id==company_id,OperationApproval.operation_id.in_(op_ids))).all()} if op_ids else {}
+        return [{"id":m.id,"operation_id":o.id,"approval":approval_out(approvals.get(o.id)),"kind":o.kind,"material_id":m.material_id,
                  "warehouse_id":m.warehouse_id,"delta":display(m.delta_milli),
                  "on_hand_after":display(m.balance_after_milli),"created_at":o.created_at.isoformat(),
                  "actor_id":o.actor_id} for m,o in entries]
