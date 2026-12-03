@@ -147,6 +147,16 @@ def test_phase2_browser_and_screenshots(tmp_path):
             assert proof_download.value.suggested_filename.endswith(".json")
             proof.get_by_role("button",name="Fechar").click()
             page.screenshot(path=str(CAPTURES/"movements-confirmed-desktop.png"))
+            page.get_by_role("button",name="Cartões",exact=True).click()
+            assert page.locator(".sc-operation-card").count()==1
+            page.get_by_text("Confirmada",exact=True).first.wait_for()
+            page.screenshot(path=str(CAPTURES/"movements-cards-desktop.png"))
+            page.get_by_role("button",name="Lista",exact=True).click()
+            page.locator('.sr-table-filter').select_option("Por confirmar")
+            assert page.locator(".sr-table .sr-empty").count()==1
+            page.locator('.sr-table-filter').select_option("Confirmada")
+            page.get_by_role("button",name="Ver comprovativo").first.wait_for()
+            page.locator('.sr-table-filter').select_option("")
             page.locator('[data-page="suppliers"]').click()
             page.get_by_role("button",name="Novo fornecedor").click()
             form=page.locator('dialog.sr-dialog .sr-dialog-form')
