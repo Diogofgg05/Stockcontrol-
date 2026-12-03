@@ -110,6 +110,11 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.get_by_role("button",name="Guardar fotografia").click()
             page.get_by_role("button",name="Editar foto").wait_for(timeout=10000)
             page.screenshot(path=str(CAPTURES/"inventory-desktop.png"))
+            page.get_by_role("button",name="Cartões",exact=True).click()
+            assert page.locator(".sc-material-card").count()==1
+            page.screenshot(path=str(CAPTURES/"inventory-cards-desktop.png"))
+            page.get_by_role("button",name="Lista",exact=True).click()
+            assert page.locator(".stock-ux-material").count()==1
             page.get_by_role("button",name="Adicionar material").click()
             second=page.locator('dialog.stock-ux-dialog .edit-form')
             second.locator('[name="sku"]').fill("CON-002")
@@ -194,6 +199,10 @@ def test_phase2_browser_and_screenshots(tmp_path):
             user_form.locator('[type="submit"]').click()
             page.get_by_text("Trabalhador Industrial").first.wait_for()
             page.screenshot(path=str(CAPTURES/"users-updated-desktop.png"))
+            page.get_by_role("button",name="Cartões",exact=True).click()
+            assert page.locator(".sc-record-card").count()==2
+            page.screenshot(path=str(CAPTURES/"users-cards-desktop.png"))
+            page.get_by_role("button",name="Lista",exact=True).click()
 
             page.locator('[data-page="warehouses"]').click()
             page.get_by_role("heading",name="Armazéns",exact=True).wait_for()
