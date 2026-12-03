@@ -68,6 +68,17 @@ def test_phase2_browser_and_screenshots(tmp_path):
             page.on("pageerror",lambda e: errors.append(str(e)))
             login(page,origin)
             page.screenshot(path=str(CAPTURES/"dashboard-desktop.png"))
+            page.get_by_role("button",name="Recolher navegação").click()
+            assert page.locator("#workspace.sc-rail").count()==1
+            page.screenshot(path=str(CAPTURES/"dashboard-compact-desktop.png"))
+            page.get_by_role("button",name="Expandir navegação").click()
+            page.get_by_role("searchbox",name="Pesquisar módulos").fill("inventario")
+            assert page.locator('[data-page="inventory"]').count()==1
+            assert page.locator('[data-page="purchases"]').count()==0
+            page.get_by_role("searchbox",name="Pesquisar módulos").fill("")
+            assert page.locator('[data-page="purchases"]').count()==1
+            assert page.locator(".sc-chart-bar").count()==14
+            page.get_by_role("heading",name="Confirmações eletrónicas").wait_for()
             page.locator('[data-page="inventory"]').click()
             page.wait_for_timeout(1000)
             assert page.get_by_role("heading",name="Inventário real").count()==1, (
