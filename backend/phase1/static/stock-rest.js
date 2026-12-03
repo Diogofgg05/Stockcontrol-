@@ -231,6 +231,53 @@ function operationalPages(h){
         onSave:v=>call('/transfers','POST',{...v,request_id:request}),notify,render
       });
     };
+    async function approvalDialog(row){
+      try{
+        const data=await call('/operations/'+encodeURIComponent(row.operation_id)+'/approval');
+        const snap=data.snapshot;
+        dialog(data.approval?'Comprovativo de confirmação':'Confirmar operação',
+          'Confirmação eletrónica interna · não é uma assinatura digital qualificada.',d=>{
+          const body=node('div','sc-sign-body');
+          const summary=node('div','sc-sign-summary');
+          summary.append(node('span','eyebrow','REGISTO DE OPERAÇÃO'),node('h3','',snap.kind),node('p','',safeDate(snap.created_at)));
+          for(const m of snap.movements){
+            const r=node('div','sc-sign-row');
+            r.append(node('span','', (names[m.material_id]?.name||m.material_id)+' · '+(loc[m.warehouse_id]?.name||m.warehouse_id)),
+              node('strong','',amount(m.delta_milli/1000)));
+            summary.append(r);
+          }
+          if(snap.note)summary.append(node('p','','Observação: '+snap.note));
+          body.append(summary);
+          if(data.approval){
+            const box=node('div','sc-sign-verified');
+            box.append(node('strong','','Confirmado por '+data.approval.signer_name),node('p','',safeDate(data.approval.signed_at)));
+            body.append(box,node('p','sc-sign-hash','SHA-256: '+data.approval.digest));
+            const download=btn('Exportar comprovativo JSON',()=>{
+              const blob=new Blob([JSON.stringify({approval:data.approval,evidence:data.evidence},null,2)],{type:'application/json'});
+              const url=URL.createObjectURL(blob),a=node('a');
+              a.href=url;a.download='stockcontrol-confirmacao-'+data.approval.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+            });
+            body.append(download);
+          }else if(data.can_sign){
+            const form=node('form','sc-sign-form');
+            const acceptance=node('label','sc-sign-consent'),check=node('input');check.type='checkbox';check.required=true;
+            acceptance.append(check,node('span','','Confirmo o registo desta operação e as quantidades apresentadas.'));
+            const password=field({label:'Confirma a tua palavra-passe',name:'password',type:'password',autoComplete:'current-password'});
+            const save=node('button','primary','Confirmar e registar');save.type='submit';
+            form.append(acceptance,password,save);
+            form.addEventListener('submit',async ev=>{
+              ev.preventDefault();save.disabled=true;
+              try{await call('/operations/'+encodeURIComponent(row.operation_id)+'/approval','POST',
+                {accepted:check.checked,password:form.elements.password.value,digest:data.digest});
+                form.reset();d.close();notify('Confirmação registada.');await render();
+              }catch(e){notify(e.message,true);form.elements.password.value='';}finally{save.disabled=false}
+            });
+            body.append(form);
+          }else body.append(node('p','','Não tens permissão para confirmar esta operação.'));
+          d.append(body);
+        });
+      }catch(e){notify(e.message,true)}
+    }
     const buttons=node('div','sr-actions');
     if(canWrite()&&materials.length&&warehouses.length)buttons.append(btn('Registar movimento',create,'primary'));
     if(canWrite()&&materials.length&&warehouses.filter(w=>w.active).length>1)buttons.append(btn('Transferir material',transfer));
@@ -245,7 +292,8 @@ function operationalPages(h){
       {label:'Armazém',field:'warehouse_name'},
       {label:'Variação',render:x=>node('strong',Number(x.delta)<0?'sr-negative':'sr-positive',(Number(x.delta)>0?'+':'')+amount(x.delta))},
       {label:'Stock final',render:x=>amount(x.on_hand_after)},
-      {label:'Data',render:x=>safeDate(x.created_at)}
+      {label:'Data',render:x=>safeDate(x.created_at)},
+      {label:'Confirmação',render:x=>btn(x.approval?'Ver comprovativo':'Confirmar operação',()=>approvalDialog(x),x.approval?'secondary':'subtle')}
     ],records:rows,searchFields:['kind','material_name','warehouse_name'],pageSize:12,
     empty:'Ainda não foram registados movimentos.'});
   }
